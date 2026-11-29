@@ -11383,6 +11383,9 @@ Object.assign(PZ, {
 {const ol = PZ.leave; PZ.leave = function () { try { if (this.g) this.g.seat = null } catch (e) { } return ol.apply(this, arguments) }}
 (() => { const st = document.createElement('style'); st.textContent = '.pzup{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 64px);height:40px;padding:0 18px;border-radius:20px;border:0;background:rgba(17,12,30,.82);color:#fff;font-weight:700;font-size:14.5px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}'; document.head.appendChild(st) })();
 
+/* ============ v129: la notte di Capodanno i ragazzi dai 14 ai 17 anni possono restare fino alle 00:30 per vedere il 2027 ============ */
+{const ol = NIGHT.locked.bind(NIGHT); NIGHT.locked = function () { const r = this.rule(); if (r && r.s === 0) { const d = this.now(); if (d.getMonth() === 0 && d.getDate() === 1 && d.getHours() === 0 && d.getMinutes() < 30) return false } return ol() }}
+
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
 const QUICK=(()=>{try{const a=JSON.parse(localStorage.getItem('vybe_acc')||'null');return!!(a&&a.username&&a.loggedIn!==false)}catch(e){return false}})();
