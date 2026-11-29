@@ -9,3 +9,4 @@
 - flamingo.glb, parrot.glb, stork.glb: animali animati dagli esempi di three.js (mirada.com, "ro.me").
 - duck.glb, flower.glb: modelli dagli esempi di three.js (Khronos glTF Sample Models / three.js).
 - brick_*, grasslight, waternormals, hardwood2_diffuse: texture dagli esempi di three.js, ridimensionate.
+- trailer.mp4: trailer di Vybe (video e musica originali), usato nel Cinema della Piazza.
