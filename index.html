@@ -11351,6 +11351,38 @@ Object.assign(PZ, {
 (() => { const st = document.createElement('style'); st.textContent = `.nyban{display:flex;align-items:center;gap:10px;width:calc(100% - 24px);margin:6px 12px 8px;padding:10px 14px;border:0;border-radius:18px;background:linear-gradient(120deg,#4c1d95,#be185d);color:#fff;text-align:left;box-shadow:0 6px 20px rgba(190,24,93,.3)}
 .nyban .nyi{font-size:26px}.nyban .nyt{flex:1;min-width:0;display:flex;flex-direction:column}.nyban b{font-size:14.5px}.nyban small{font-size:12px;opacity:.85}.nyban .nyc{font-weight:800;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}`; document.head.appendChild(st) })();
 
+/* ============ v128: al cinema ti siedi sulla poltrona e la visuale va da sola al centro dello schermo ============ */
+Object.assign(PZ, {
+  seats() { const L = []; for (let r = 0; r < 5; r++) for (let k = -4; k <= 4; k++) { if (k === 0) continue; L.push({ x: this.CIN.x + 7 + r * 1.6, z: -k * .95 }) } return L },
+  /* posa seduta: anche e ginocchia piegate, corpo abbassato sulla poltrona */
+  sitPose(e, on) { if (!e || !e.ch) return; if (!e.legB) { const B = {}; e.ch.root.traverse(b => { if (!b.isBone) return; const n = b.name.replace(/^mixamorig:?/, ''); if (/^(LeftUpLeg|RightUpLeg|LeftLeg|RightLeg)$/.test(n)) B[n] = b }); e.legB = B }
+    const B = e.legB; if (!on) { e.y = 0; return } e.y = -.43;
+    ['LeftUpLeg', 'RightUpLeg'].forEach(n => { if (B[n]) B[n].rotation.x = -1.5 }); ['LeftLeg', 'RightLeg'].forEach(n => { if (B[n]) B[n].rotation.x = -1.55 }) },
+  sit(g) { const m = g.me; const occ = [...g.ents.values()].filter(e => !e.mine && e.netA === 'siedi'); const S2 = this.seats().filter(s => !occ.some(e => Math.hypot(e.pos.x - s.x, e.pos.z - s.z) < .4));
+    if (!S2.length) return this.tst('Le poltrone sono tutte occupate'); const s = S2.reduce((a, b) => Math.hypot(b.x - m.pos.x, b.z - m.pos.z) < Math.hypot(a.x - m.pos.x, a.z - m.pos.z) ? b : a);
+    g.seat = s; m.pos.x = s.x; m.pos.z = s.z; m.yaw = m.tr = -Math.PI / 2; if (g.in) { g.in.x = 0; g.in.y = 0 } this.play(m, 'fermo'); const u = $('#pzUp', g.el); if (u) u.style.display = '';
+    if (!(g.cin && g.cin.v)) setTimeout(() => { if (g.seat) this.cinSheet(g) }, 700) },
+  standUp(g) { if (!g.seat) return; const m = g.me; m.pos.x = g.seat.x; m.pos.z = 0; g.seat = null; this.sitPose(m, false); const u = $('#pzUp', g.el); if (u) u.style.display = 'none'; g.camYaw = Math.PI / 2 }
+});
+/* mentre sei seduto, chi ti guarda ti vede seduto */
+{const os = PZ.send; PZ.send = function (o) { const g = this.g; if (o && o.t === 's' && g && g.seat) o = Object.assign({}, o, { a: 'siedi', x: +g.seat.x.toFixed(2), z: +g.seat.z.toFixed(2), r: -1.57 }); return os.call(this, o) }}
+{const ox = PZ.extras; PZ.extras = async function (g, K) { const r = await ox.apply(this, arguments); const T = K.T;
+  g.el.insertAdjacentHTML('beforeend', '<button class="pzup" id="pzUp" style="display:none">⬆️ Alzati</button>'); $('#pzUp', g.el).onclick = () => this.standUp(g);
+  const look = new T.Vector3(), tmp = new T.Vector3();
+  g.upd.push((dt, t) => { const m = g.me; if (!m) return; const C = this.CIN;
+    /* seduto: resto fermo sulla poltrona, la telecamera guarda lo schermo */
+    if (g.seat) { if (g.in && (Math.abs(g.in.x) > .2 || Math.abs(g.in.y) > .2)) { this.standUp(g); return }
+      m.pos.x = g.seat.x; m.pos.z = g.seat.z; m.yaw = m.tr = -Math.PI / 2; m.ch.pivot.position.set(m.pos.x, -.43, m.pos.z); m.ch.pivot.rotation.y = m.yaw; this.sitPose(m, true); if (m.acc) this.followAcc(m);
+      const k = 1 - Math.pow(.02, dt); tmp.set(g.seat.x + 3.2, 2.3, g.seat.z * .85); g.cam.position.lerp(tmp, k); look.set(C.x, 7.6, g.seat.z * .25); g.cam.lookAt(look);
+      this.act(g, g.cin && g.cin.v ? '🎬 Cambia film' : '🎬 Scegli il film', () => this.cinSheet(g)) }
+    else { const inCin = m.pos.x < C.x + 16 && m.pos.x > C.x + 4 && Math.abs(m.pos.z) < 6; if (inCin) this.act(g, '🪑 Siediti', () => this.sit(g)) }
+    /* gli amici seduti */
+    for (const e of g.ents.values()) { if (e.mine || e.npc) continue; const s = e.netA === 'siedi'; if (s) { this.sitPose(e, true); e.ch.pivot.position.y = -.43 } else if (e.y) this.sitPose(e, false) } });
+  return r }}
+/* se esci dalla Piazza mentre sei seduto */
+{const ol = PZ.leave; PZ.leave = function () { try { if (this.g) this.g.seat = null } catch (e) { } return ol.apply(this, arguments) }}
+(() => { const st = document.createElement('style'); st.textContent = '.pzup{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 64px);height:40px;padding:0 18px;border-radius:20px;border:0;background:rgba(17,12,30,.82);color:#fff;font-weight:700;font-size:14.5px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}'; document.head.appendChild(st) })();
+
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
 const QUICK=(()=>{try{const a=JSON.parse(localStorage.getItem('vybe_acc')||'null');return!!(a&&a.username&&a.loggedIn!==false)}catch(e){return false}})();
