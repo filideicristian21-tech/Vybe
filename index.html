@@ -11462,6 +11462,36 @@ const PMENU = {
 .vyin textarea{flex:1;resize:none;border-radius:20px;border:1px solid rgba(255,255,255,.14);background:var(--soft,#1f1b2e);color:inherit;padding:10px 14px;font:inherit;font-size:15.5px;max-height:120px}
 .vyin button{width:44px;height:44px;border-radius:50%;border:0;background:linear-gradient(135deg,#a855f7,#ec4899);color:#fff;font-size:18px;flex:none}`; document.head.appendChild(st) })();
 
+/* ============ v131: profilo più pulito (privato nel menu, "Modifica" piccolo vicino al nome, niente Vybe+ in pagina) + Vyra più affidabile ============ */
+(() => { const st = document.createElement('style'); st.textContent = `#profileScroll #privrow,#profileScroll #pyVp,#profileScroll .pbtns [data-a="editprofile"]{display:none!important}
+#profileScroll .pname{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pedit{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 10px;border-radius:13px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:inherit;font-size:12.5px;font-weight:600}
+.menu .mpriv .sw{margin-left:auto;flex:none;pointer-events:none}.menu .mpriv>div{flex:1;min-width:0}`; document.head.appendChild(st) })();
+/* "Modifica" piccolo accanto al nome */
+{const rp = renderProfile; renderProfile = function () { const r = rp.apply(this, arguments); try { const box = $('#profileScroll'); const nm = box && box.querySelector('.pname');
+  if (nm && !nm.querySelector('.pedit')) { nm.insertAdjacentHTML('beforeend', '<button class="pedit" data-a="editprofile" aria-label="Modifica profilo">✏️ Modifica</button>') } } catch (e) { } return r }}
+/* "Profilo privato" dentro il menu, sezione Account e sicurezza */
+PMENU.SECT.forEach(s => { if (s[0] === 'Account e sicurezza' && !s[1].includes('privMenu')) s[1].splice(1, 0, 'privMenu') });
+{const opm = profileMenu; profileMenu = function () { const M0 = () => [...document.querySelectorAll('#layer .menu')].pop(); const r = opm.apply(this, arguments);
+  try { const M = M0(); if (M && !M.querySelector('#privMenu')) { const on = !!((S.acc.settings || {}).private || S.teen);
+      const b = document.createElement('button'); b.id = 'privMenu'; b.className = 'mpriv'; b.innerHTML = `<span class="mi">${on ? '🔒' : '🌍'}</span><div>Profilo privato<small>${S.teen ? 'Sempre attivo per gli account sotto i 18 anni' : on ? 'Solo chi approvi vede post e storie' : 'Tutti possono vedere i tuoi post'}</small></div><span class="sw ${on ? 'on' : ''} ${S.teen ? 'locked' : ''}"></span>`;
+      b.onclick = () => { const cur = !!(S.acc.settings.private || S.teen); closeAll(); setTimeout(() => { if (!cur) confirmSheet('Rendere privato il profilo?', 'Nessuno potrà vedere i tuoi post e le tue storie, tranne le persone che approvi. Chi vuole seguirti ti manderà una richiesta.', 'Sì, privato', () => setPrivate(true)); else setPrivate(false) }, 220) };
+      const st = M.querySelector('[data-m="settings"]'); if (st) st.insertAdjacentElement('afterend', b); else M.appendChild(b); PMENU.organize(true) } } catch (e) { } return r }}
+/* Vyra: il servizio gratuito accetta una domanda ogni pochi secondi: aspetto il turno e riprovo da solo invece di dare errore */
+VYRA.last = 0;
+VYRA.ask = async function (tx, h) { const sys = this.sys(); const msgs = [{ role: 'system', content: sys }, ...h.slice(-12).map(m => ({ role: m.r === 'a' ? 'assistant' : 'user', content: m.t })), { role: 'user', content: tx }];
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const go = async (fn, ms) => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms); try { return await fn(ac.signal) } finally { clearTimeout(tm) } };
+  const gap = 6500; const dt = Date.now() - this.last; if (dt < gap) await wait(gap - dt);
+  for (let k = 0; k < 4; k++) { this.last = Date.now();
+    try { const r = await go(sg => fetch('https://text.pollinations.ai/openai', { method: 'POST', signal: sg, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'openai', messages: msgs, max_tokens: 600, temperature: .7, private: true, referrer: 'vybe' }) }), 30000);
+      if (r.ok) { const j = await r.json(); const c = this.clean((((j.choices || [])[0] || {}).message || {}).content); if (c) return c }
+      if (r.status === 429 || r.status >= 500) { const ra = +r.headers.get('retry-after') || 0; await wait(Math.min(16000, Math.max(ra * 1000, 4000 + k * 4000))); continue } } catch (e) { await wait(3000) }
+    try { this.last = Date.now(); const conv = h.slice(-6).map(m => (m.r === 'a' ? 'Vyra: ' : 'Utente: ') + m.t).join('\n');
+      const r = await go(sg => fetch('https://text.pollinations.ai/' + encodeURIComponent((conv ? conv + '\nUtente: ' : '') + tx) + '?model=openai&private=true&referrer=vybe&system=' + encodeURIComponent(sys.slice(0, 1500)), { signal: sg }), 30000);
+      if (r.ok) { const c = this.clean(await r.text()); if (c && c[0] !== '{') return c } } catch (e) { }
+    await wait(4000 + k * 3000) }
+  throw new Error('ai') };
+
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
 const QUICK=(()=>{try{const a=JSON.parse(localStorage.getItem('vybe_acc')||'null');return!!(a&&a.username&&a.loggedIn!==false)}catch(e){return false}})();
