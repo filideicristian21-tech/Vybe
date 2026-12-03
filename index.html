@@ -11129,32 +11129,34 @@ const PZSKY = {
     draw(''); $('#pzCq', ov).oninput = e => draw(e.target.value.trim().toLowerCase()); $('#pzCq', ov).onkeydown = e => e.stopPropagation() }
 };
 
-/* ---------- CONTO ALLA ROVESCIA PER IL 2027 ---------- */
+/* ---------- CONTO ALLA ROVESCIA PER L'ANNO NUOVO: si accende ogni 1 dicembre, festa il 1 gennaio, poi sparisce fino al dicembre dopo ---------- */
 const NY = {
-  target() { return new Date(2027, 0, 1, 0, 0, 0).getTime() },
+  Y() { const d = new Date(this.now()); return d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear() },
+  on() { const d = new Date(this.now()); return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() === 1) },
+  target() { return new Date(this.Y(), 0, 1, 0, 0, 0).getTime() },
   now() { return window.__PZDATE ? new Date(window.__PZDATE).getTime() + (performance.now() - (window.__PZDATE0 || 0)) : Date.now() },
-  left() { return this.target() - this.now() },
+  left() { return this.on() ? this.target() - this.now() : Infinity },
   parts(ms) { ms = Math.max(0, ms); const s = Math.floor(ms / 1000); return { d: Math.floor(s / 86400), h: Math.floor(s % 86400 / 3600), m: Math.floor(s % 3600 / 60), s: s % 60 } },
-  txt() { const l = this.left(); if (l <= 0) return 'Buon 2027! 🎉'; const p = this.parts(l); const z = n => String(n).padStart(2, '0'); return (p.d ? p.d + 'g ' : '') + z(p.h) + ':' + z(p.m) + ':' + z(p.s) },
-  /* striscia in Home fino al 2 gennaio */
+  txt() { const l = this.left(); if (l <= 0) return 'Buon ' + this.Y() + '! 🎉'; const p = this.parts(l); const z = n => String(n).padStart(2, '0'); return (p.d ? p.d + 'g ' : '') + z(p.h) + ':' + z(p.m) + ':' + z(p.s) },
+  /* striscia in Home dal 1 dicembre a fine 1 gennaio */
   banner() { const hs = document.querySelector('#homeScroll'); if (!hs) return; let b = document.querySelector('#nyBan'); const l = this.left();
-    if (l < -86400e3) { b && b.remove(); return }
+    if (!this.on()) { b && b.remove(); return }
     if (!b) { b = document.createElement('button'); b.id = 'nyBan'; b.className = 'nyban'; const st = hs.querySelector('.stories,#stories'); (st && st.parentElement === hs ? st : hs.firstElementChild || hs).insertAdjacentElement('afterend', b); b.onclick = () => { try { PZ.open() } catch (e) { } } }
-    b.innerHTML = l > 0 ? `<span class="nyi">🎆</span><span class="nyt"><b>Conto alla rovescia per il 2027</b><small>Festeggia la mezzanotte in Piazza con i tuoi amici</small></span><span class="nyc">${this.txt()}</span>` : `<span class="nyi">🎉</span><span class="nyt"><b>Buon 2027!</b><small>Vieni a festeggiare in Piazza</small></span><span class="nyc">🥂</span>` },
+    b.innerHTML = l > 0 ? `<span class="nyi">🎆</span><span class="nyt"><b>Conto alla rovescia per il ${this.Y()}</b><small>Festeggia la mezzanotte in Piazza con i tuoi amici</small></span><span class="nyc">${this.txt()}</span>` : `<span class="nyi">🎉</span><span class="nyt"><b>Buon ${this.Y()}!</b><small>Vieni a festeggiare in Piazza</small></span><span class="nyc">🥂</span>` },
   /* tabellone luminoso sopra la fontana */
   board(T, g) { const c = document.createElement('canvas'); c.width = 1024; c.height = 400; const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace;
     const s = new T.Sprite(new T.SpriteMaterial({ map: tx, transparent: true, depthWrite: false })); s.scale.set(7.6, 3, 1); s.position.set(0, 9.2, 0); g.sc.add(s); let last = '';
-    const draw = () => { const l = this.left(); const t = this.txt(); if (t === last) return; last = t; const x = c.getContext('2d'); x.clearRect(0, 0, 1024, 400);
+    const draw = () => { s.visible = this.on(); if (!s.visible) return; const l = this.left(); const t = this.txt(); if (t === last) return; last = t; const x = c.getContext('2d'); x.clearRect(0, 0, 1024, 400);
       const gr = x.createLinearGradient(0, 0, 1024, 400); gr.addColorStop(0, 'rgba(76,29,149,.88)'); gr.addColorStop(1, 'rgba(190,24,93,.88)'); x.fillStyle = gr; x.beginPath(); x.roundRect(10, 10, 1004, 380, 60); x.fill();
       x.strokeStyle = 'rgba(255,255,255,.5)'; x.lineWidth = 6; x.stroke(); x.textAlign = 'center'; x.fillStyle = '#fff'; x.shadowColor = 'rgba(255,200,255,.9)'; x.shadowBlur = 24;
-      if (l > 0) { x.font = '700 64px -apple-system,system-ui,sans-serif'; x.fillText('🎆 Mancano al 2027', 512, 120); const p = this.parts(l); x.font = '800 128px -apple-system,system-ui,sans-serif';
+      if (l > 0) { x.font = '700 64px -apple-system,system-ui,sans-serif'; x.fillText('🎆 Mancano al ' + this.Y(), 512, 120); const p = this.parts(l); x.font = '800 128px -apple-system,system-ui,sans-serif';
         x.fillText(l < 60e3 ? String(p.s) : t, 512, 290); x.font = '600 40px -apple-system,system-ui,sans-serif'; x.fillText(l < 60e3 ? 'secondi!' : (p.d ? 'giorni · ore : minuti : secondi' : 'ore : minuti : secondi'), 512, 360) }
-      else { x.font = '800 140px -apple-system,system-ui,sans-serif'; x.fillText('Buon 2027!', 512, 220); x.font = '700 64px -apple-system,system-ui,sans-serif'; x.fillText('🎉🥂🎆', 512, 330) }
+      else { x.font = '800 140px -apple-system,system-ui,sans-serif'; x.fillText('Buon ' + this.Y() + '!', 512, 220); x.font = '700 64px -apple-system,system-ui,sans-serif'; x.fillText('🎉🥂🎆', 512, 330) }
       tx.needsUpdate = true };
     draw(); g.nyB = s;
     g.upd.push((dt, t) => { draw(); s.position.y = 9.2 + Math.sin(t * 1.2) * .2; const l = this.left();
       /* ultimo minuto e mezzanotte: fuochi per tutti, festa per 20 minuti */
-      if (l <= 60e3 && l > -20 * 60e3) { if (!g.nyOn && l <= 0) { g.nyOn = 1; if (!g.party) PZ.party(g, true, false); PZ.tst('🎉 Buon 2027!'); try { navigator.vibrate && navigator.vibrate([60, 80, 60, 80, 200]) } catch (e) { } }
+      if (l <= 60e3 && l > -20 * 60e3) { if (!g.nyOn && l <= 0) { g.nyOn = 1; if (!g.party) PZ.party(g, true, false); PZ.tst('🎉 Buon ' + this.Y() + '!'); try { navigator.vibrate && navigator.vibrate([60, 80, 60, 80, 200]) } catch (e) { } }
         g.fwT = Math.min(g.fwT || 0, l > 0 ? .9 : .25) } }) }
 };
 setInterval(() => { try { NY.banner() } catch (e) { } }, 1000);
