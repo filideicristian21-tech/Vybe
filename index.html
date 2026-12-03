@@ -11494,6 +11494,17 @@ VYRA.ask = async function (tx, h) { const sys = this.sys(); const msgs = [{ role
     await wait(4000 + k * 3000) }
   throw new Error('ai') };
 
+/* ============ v133: anche l'animale aspetta il suo turno e riprova da solo se il servizio gratuito dice "troppo presto" (turno condiviso con Vyra) ============ */
+SPET.direct = async function (tx, h) { const sys = await this.getSys(); if (!sys) return ''; const wait = ms => new Promise(r => setTimeout(r, ms));
+  const body = JSON.stringify({ model: 'openai', messages: [{ role: 'system', content: sys }, ...h.map(m => ({ role: m.r === 'p' ? 'assistant' : 'user', content: m.t })), { role: 'user', content: tx }], max_tokens: 160, temperature: .9, private: true, referrer: 'vybe' });
+  const gap = 6500; const dt = Date.now() - (VYRA.last || 0); if (dt < gap) await wait(gap - dt);
+  for (let k = 0; k < 3; k++) { VYRA.last = Date.now(); const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+    try { const r = await fetch('https://text.pollinations.ai/openai', { method: 'POST', signal: ac.signal, headers: { 'Content-Type': 'application/json' }, body });
+      if (r.ok) { const j = await r.json(); const c = this.clean((((j.choices || [])[0] || {}).message || {}).content); if (c) return c }
+      if (r.status !== 429 && r.status < 500) return '';
+      const ra = +r.headers.get('retry-after') || 0; await wait(Math.min(14000, Math.max(ra * 1000, 4000 + k * 4000))) } catch (e) { if (k < 2) await wait(2500) } finally { clearTimeout(tm) } }
+  return '' };
+
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
 const QUICK=(()=>{try{const a=JSON.parse(localStorage.getItem('vybe_acc')||'null');return!!(a&&a.username&&a.loggedIn!==false)}catch(e){return false}})();
