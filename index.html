@@ -11505,6 +11505,31 @@ SPET.direct = async function (tx, h) { const sys = await this.getSys(); if (!sys
       const ra = +r.headers.get('retry-after') || 0; await wait(Math.min(14000, Math.max(ra * 1000, 4000 + k * 4000))) } catch (e) { if (k < 2) await wait(2500) } finally { clearTimeout(tm) } }
   return '' };
 
+/* ============ v134: Vyra più veloce: la risposta compare mentre viene scritta, nessuna attesa in partenza, risposte più brevi ============ */
+VYRA.ask = async function (tx, h) { const sys = this.sys() + '\nRispondi in modo breve: di solito 2-5 righe.'; const msgs = [{ role: 'system', content: sys }, ...h.slice(-10).map(m => ({ role: m.r === 'a' ? 'assistant' : 'user', content: m.t })), { role: 'user', content: tx }];
+  const wait = ms => new Promise(r => setTimeout(r, ms)); const self = this;
+  const show = t => { try { const B = document.querySelector('#vyB'); const el = B && (B.querySelector('.vyc.vyty') || B.querySelector('.vyc.vylive')); if (!el || !t) return; el.classList.remove('vyty'); el.classList.add('vylive'); el.innerHTML = md(t); B.scrollTop = B.scrollHeight } catch (e) { } };
+  const once = async () => { const ac = new AbortController(); let tm = setTimeout(() => ac.abort(), 25000);
+    try { const r = await fetch('https://text.pollinations.ai/openai', { method: 'POST', signal: ac.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'openai', messages: msgs, max_tokens: 400, temperature: .7, stream: true, private: true, referrer: 'vybe' }) });
+      if (!r.ok) return { st: r.status, ra: +r.headers.get('retry-after') || 0 };
+      const ct = r.headers.get('content-type') || '';
+      if (!/event-stream/.test(ct) || !r.body || !r.body.getReader) { const raw = await r.text(); let c = ''; try { const j = JSON.parse(raw); c = (((j.choices || [])[0] || {}).message || {}).content } catch (e) { c = raw.split('\n').filter(l => l.startsWith('data:')).map(l => { try { return ((JSON.parse(l.slice(5)).choices || [])[0] || {}).delta.content || '' } catch (e) { return '' } }).join('') } return { t: self.clean(c) } }
+      const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', out = '', last = 0;
+      for (;;) { clearTimeout(tm); tm = setTimeout(() => ac.abort(), 15000); const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
+        let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!l.startsWith('data:')) continue; const d = l.slice(5).trim(); if (d === '[DONE]') continue;
+          try { const j = JSON.parse(d); const c = (((j.choices || [])[0] || {}).delta || {}).content; if (c) out += c } catch (e) { } }
+        if (Date.now() - last > 120) { last = Date.now(); show(self.clean(out)) } }
+      return { t: self.clean(out) } } catch (e) { return { st: 0 } } finally { clearTimeout(tm) } };
+  for (let k = 0; k < 4; k++) { this.last = Date.now(); const o = await once(); if (o.t) return o.t;
+    if (o.st && o.st !== 429 && o.st < 500) break; await wait(o.ra ? Math.min(15000, o.ra * 1000) : 2500 + k * 3000) }
+  /* ultima riserva: richiesta semplice */
+  try { const conv = h.slice(-6).map(m => (m.r === 'a' ? 'Vyra: ' : 'Utente: ') + m.t).join('\n'); const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 25000);
+    const r = await fetch('https://text.pollinations.ai/' + encodeURIComponent((conv ? conv + '\nUtente: ' : '') + tx) + '?model=openai&private=true&referrer=vybe&system=' + encodeURIComponent(sys.slice(0, 1500)), { signal: ac.signal }); clearTimeout(tm);
+    if (r.ok) { const c = this.clean(await r.text()); if (c && c[0] !== '{') return c } } catch (e) { }
+  throw new Error('ai') };
+/* l'animale: niente attesa in partenza, solo se il servizio dice "troppo presto" */
+{const od = SPET.direct; SPET.direct = async function (tx, h) { VYRA.last = 0; return od.call(this, tx, h) }}
+
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
 const QUICK=(()=>{try{const a=JSON.parse(localStorage.getItem('vybe_acc')||'null');return!!(a&&a.username&&a.loggedIn!==false)}catch(e){return false}})();
