@@ -11543,6 +11543,50 @@ VYRA.ask = async function (tx, h) { const sys = this.sys() + '\nRispondi in modo
     if (b.srcObject !== v.srcObject) { b.srcObject = v.srcObject; if (b.srcObject) b.play().catch(() => { }) }
     b.classList.toggle('mirror', v.classList.contains('mirror')) }, 400) })();
 
+/* ============ v136: chiamate che resistono al segnale debole (ricollegamento automatico senza chiudere) + pronte per la schermata di chiamata dell'app nativa ============ */
+/* 1) Ricollegamento: se il segnale cade, chi ha chiamato rinegozia un nuovo percorso; i due telefoni si scambiano i dati cifrati con la chiave della chat */
+CALL.rsId = (c, k, n) => 'r' + String(c.cid || '').replace(/[^a-z0-9]/gi, '').slice(0, 16) + k + n;
+CALL.rsPut = async function (c, k, n, d) { const key = await VC.keyFor('d:' + c.peer, 1); if (!key) throw 'nokey'; const e = await VC.encB(key, new TextEncoder().encode(JSON.stringify(d))); await VC.db.doc('chat/' + VC.me + '/i/' + this.rsId(c, k, n)).set({ iv: e.iv, c: e.c, v: 1 }); (c.rsDocs = c.rsDocs || []).push(this.rsId(c, k, n)) };
+CALL.rsGet = async function (c, k, n) { try { const s = await VC.db.doc('chat/' + c.peer + '/i/' + this.rsId(c, k, n)).get(); if (!s || !s.exists) return null; const key = await VC.keyFor('d:' + c.peer, 1); const b = key && await VC.decB(key, s.data()); return b ? JSON.parse(new TextDecoder().decode(b)) : null } catch (e) { return null } };
+CALL.rescue = async function (c) { if (c.rsOn) return; c.rsOn = true; const t0 = c.badT || Date.now(); const ok = () => c.pc && c.pc.connectionState === 'connected'; const sl = ms => new Promise(r => setTimeout(r, ms));
+  try { while (this.cur === c && !ok() && Date.now() - t0 < 60000) { const pc = c.pc;
+      if (c.role === 'a') { const n = (c.rn || 0) + 1; c.rn = n;
+        try { try { pc.restartIce && pc.restartIce() } catch (e) { } await pc.setLocalDescription(await pc.createOffer({ iceRestart: true })); await LIVE.waitIce(pc); await this.rsPut(c, 'o', n, { sdp: pc.localDescription.sdp }); clog('rescue offer ' + n) } catch (e) { await sl(2500); continue }
+        for (let i = 0; i < 10 && this.cur === c && !ok(); i++) { const a = await this.rsGet(c, 'a', n); if (a && a.sdp) { try { if (pc.signalingState === 'have-local-offer') await pc.setRemoteDescription({ type: 'answer', sdp: a.sdp }) } catch (e) { } break } await sl(1500) }
+        for (let i = 0; i < 8 && this.cur === c && !ok(); i++) await sl(1000) }
+      else { let got = null, n = (c.rn || 0) + 1; for (let j = n; j < n + 4 && !got; j++) { const o = await this.rsGet(c, 'o', j); if (o && o.sdp) { got = o; n = j } }
+        if (got) { c.rn = n; try { await pc.setRemoteDescription({ type: 'offer', sdp: got.sdp }); await pc.setLocalDescription(await pc.createAnswer()); await LIVE.waitIce(pc); await this.rsPut(c, 'a', n, { sdp: pc.localDescription.sdp }); clog('rescue answer ' + n) } catch (e) { } for (let i = 0; i < 8 && this.cur === c && !ok(); i++) await sl(1000) }
+        else await sl(1500) } }
+    if (this.cur === c && !ok()) { this.status('Connessione persa'); setTimeout(() => { if (this.cur === c && !ok()) this.hang('err') }, 1500) }
+  } finally { c.rsOn = false } };
+{const mk = CALL.mkPC.bind(CALL); CALL.mkPC = function () { const pc = mk(); const c = this.cur; const orig = pc.onconnectionstatechange;
+  pc.onconnectionstatechange = () => { const s = pc.connectionState;
+    if (s === 'connected') { c.badT = 0; if (c.wasBad) { c.wasBad = 0; clog('rescue ok') } return orig && orig() }
+    if ((s === 'disconnected' || s === 'failed') && (c.t1 || c.ans || c.ta)) { c.badT = c.badT || Date.now(); c.wasBad = 1; this.status('📶 Segnale debole… mi ricollego'); c.lost = 0;
+      setTimeout(() => { if (this.cur === c && pc.connectionState !== 'connected') this.rescue(c) }, s === 'failed' ? 0 : 2500); return }
+    return orig && orig() };
+  return pc }}
+/* pulizia dei dati del ricollegamento a fine chiamata */
+{const cl = CALL.close.bind(CALL); CALL.close = function (why, remote) { const c = this.cur; const r = cl(why, remote); try { (c && c.rsDocs || []).forEach(id => VC.db.doc('chat/' + VC.me + '/i/' + id).delete().catch(() => { })) } catch (e) { } return r }}
+/* 2) Qualità che si adatta: con rete scarsa abbasso il video invece di far cadere la chiamata (la voce ha la precedenza) */
+CALL.qual = function (c) { if (c.qOn) return; c.qOn = 1; let bad = 0, good = 0, low = false;
+  const set = async lo => { low = lo; for (const s of c.pc.getSenders()) { if (!s.track || s.track.kind !== 'video') continue; try { const p = s.getParameters(); p.encodings = p.encodings && p.encodings.length ? p.encodings : [{}]; p.encodings[0].maxBitrate = lo ? 160000 : 700000; p.encodings[0].scaleResolutionDownBy = lo ? 2 : 1; p.degradationPreference = 'balanced'; await s.setParameters(p) } catch (e) { } } };
+  set(false);
+  const iv = setInterval(async () => { if (this.cur !== c || !c.pc) return clearInterval(iv); if (c.pc.connectionState !== 'connected') return;
+    try { const st = await c.pc.getStats(); let rtt = 0, lost = 0, recv = 0; st.forEach(r => { if (r.type === 'candidate-pair' && r.nominated && r.currentRoundTripTime) rtt = r.currentRoundTripTime; if (r.type === 'inbound-rtp' && r.kind === 'audio') { lost += r.packetsLost || 0; recv += r.packetsReceived || 0 } });
+      const dl = lost - (c.qL || 0), dr = recv - (c.qR || 0); c.qL = lost; c.qR = recv; const frac = dr + dl > 0 ? dl / (dr + dl) : 0;
+      const isBad = rtt > .7 || frac > .08; if (isBad) { bad++; good = 0 } else { good++; bad = 0 }
+      if (bad >= 2 && !low && c.v) { set(true); this.status('📶 Connessione debole: video più leggero') } else if (bad >= 2 && !c.v) this.status('📶 Connessione debole');
+      if (good >= 4) { if (low) set(false); if (/debole/.test(($('#cS', c.el) || {}).textContent || '')) this.status('') } } catch (e) { } }, 3000) };
+{const mk = CALL.mkPC.bind(CALL); CALL.mkPC = function () { const pc = mk(); const c = this.cur; pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') this.qual(c) }); return pc }}
+/* 3) Per la schermata di chiamata dell'app nativa (CallKit su iPhone): "Rispondi" / "Rifiuta" arrivano dal telefono e qui vengono eseguiti */
+CALL.want = null;
+window.vybeCallAction = function (act, cid) { CALL.want = { act: act === 'ans' || act === 'answer' ? 'ans' : 'rej', cid: cid || '', t: Date.now() }; CALL.applyWant(); [300, 1200, 2500, 4500, 7000].forEach(t => setTimeout(() => { if (CALL.want) { CALL.poll(); CALL.applyWant() } }, t)) };
+CALL.applyWant = function () { const w = this.want, c = this.cur; if (!w || Date.now() - w.t > 60000) { this.want = null; return } if (!c || c.role !== 'b' || c.local) return; if (w.cid && c.cid !== w.cid) return; this.want = null; if (w.act === 'ans') this.accept(true); else this.decline() };
+{const inc = CALL.incoming.bind(CALL); CALL.incoming = function (j) { const r = inc(j); setTimeout(() => this.applyWant(), 50); return r }}
+try { const q = new URLSearchParams(location.search); const a = q.get('act'); if (q.get('n') === 'call' && a) window.vybeCallAction(a, q.get('cid') || '') } catch (e) { }
+{const ng = notifGo; notifGo = function (u) { try { const U = new URL(u, location.href); const a = U.searchParams.get('act'); if (U.searchParams.get('n') === 'call' && a) { window.vybeCallAction(a, U.searchParams.get('cid') || ''); return } } catch (e) { } return ng(u) }}
+
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
 const QUICK=(()=>{try{const a=JSON.parse(localStorage.getItem('vybe_acc')||'null');return!!(a&&a.username&&a.loggedIn!==false)}catch(e){return false}})();
