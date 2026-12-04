@@ -4963,9 +4963,14 @@ function lvGiftFx(ov,g,who,c){const b=$('#lvgb',ov);if(!b)return;const d=documen
  if(typeof v3burst==='function'&&g.v>=5)v3burst(innerWidth/2,innerHeight*.45,g.e)}
 function lvTimer(ov,t0){const el=$('#lvtm',ov);const iv=setInterval(()=>{if(!ov.isConnected)return clearInterval(iv);const s=Math.max(0,Math.floor((Date.now()-t0)/1000));el.textContent=(s>=3600?Math.floor(s/3600)+':':'')+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},1000)}
 function lvFans(ov,gl){const el=$('#lvf',ov);if(!el)return;const T=Object.entries(gl||{}).sort((a,b)=>b[1]-a[1]).slice(0,3);el.innerHTML=T.map(([u,c],i)=>`<span>${['🥇','🥈','🥉'][i]} ${esc((Real.docs[u]||{}).u||'fan')}</span>`).join('');el.style.display=T.length?'':'none'}
+/* fotocamera della diretta senza zoom: chiedo l'inquadratura intera del sensore (4:3, senza ritaglio) come nelle videochiamate e tolgo lo zoom digitale */
+async function lvCam(f,au){const A=au?{echoCancellation:true,noiseSuppression:true,autoGainControl:true}:false;
+ const tries=[{facingMode:f,width:{ideal:960},height:{ideal:720},aspectRatio:{ideal:4/3},resizeMode:'none',frameRate:{ideal:24,max:30}},{facingMode:f,width:{ideal:640},height:{ideal:480}},{facingMode:f}];let last;
+ for(const vc of tries){try{const s=await navigator.mediaDevices.getUserMedia({video:vc,audio:A});const t=s.getVideoTracks()[0];
+   try{const c=t.getCapabilities&&t.getCapabilities();if(c&&c.zoom&&c.zoom.min!=null)await t.applyConstraints({advanced:[{zoom:c.zoom.min}]})}catch(e){}return s}catch(e){last=e;if(e&&e.name==='NotAllowedError')throw e}}throw last}
 /* ---------- chi trasmette ---------- */
 async function liveHost(title){if(LIVE.cur)return;let stream,facing='user';
- const getCam=f=>navigator.mediaDevices.getUserMedia({video:{facingMode:f,width:{ideal:720},height:{ideal:1280},frameRate:{ideal:24,max:30}},audio:{echoCancellation:true,noiseSuppression:true}});
+ const getCam=f=>lvCam(f,true);
  try{stream=await getCam(facing)}catch(e){return toast('Per andare in diretta serve il permesso per fotocamera e microfono')}
  let j;try{j=await CDB.call({op:'live_start',title})}catch(e){stream.getTracks().forEach(t=>t.stop());return toast(e&&e.status===403?'Non puoi andare in diretta':'Non riesco ad avviare la diretta, controlla la connessione')}
  const me=ME(),ov=liveUI(true,{u:S.acc.username,first:S.acc.name,...me}),v=$('#lvv',ov);v.srcObject=stream;v.classList.add('mirror');v.play().catch(()=>{});
@@ -4984,7 +4989,7 @@ async function liveHost(title){if(LIVE.cur)return;let stream,facing='user';
   if(ask)confirmSheet('Terminare la diretta?','Gli spettatori vedranno che la diretta è finita.','Termina',go);else go()};
  $('#lvend',ov).onclick=()=>end(true);$('#lvx',ov).onclick=()=>end(true);ov.onclose=()=>{if(st.alive)end(false)};
  $('#lvmic',ov).onclick=()=>{const a=stream.getAudioTracks()[0];if(!a)return;a.enabled=!a.enabled;$('#lvmic',ov).textContent=a.enabled?'🎙️':'🔇';toast(a.enabled?'Microfono acceso':'Microfono spento')};
- $('#lvflip',ov).onclick=async()=>{try{facing=facing==='user'?'environment':'user';const ns=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:720},height:{ideal:1280}}});const nt=ns.getVideoTracks()[0],ot=stream.getVideoTracks()[0];
+ $('#lvflip',ov).onclick=async()=>{try{facing=facing==='user'?'environment':'user';const ns=await lvCam(facing,false);const nt=ns.getVideoTracks()[0],ot=stream.getVideoTracks()[0];
   st.peers.forEach(pc=>pc.getSenders().forEach(s=>{if(s.track&&s.track.kind==='video')s.replaceTrack(nt)}));stream.removeTrack(ot);ot.stop();stream.addTrack(nt);v.srcObject=stream;v.classList.toggle('mirror',facing==='user')}catch(e){toast('Non riesco a girare la fotocamera')}}}
 /* ---------- chi guarda ---------- */
 async function liveWatch(h){if(!CDB.isV())return toast('Le dirette si guardano dall’app vera');if(LIVE.cur)return;let j;
@@ -11529,6 +11534,14 @@ VYRA.ask = async function (tx, h) { const sys = this.sys() + '\nRispondi in modo
   throw new Error('ai') };
 /* l'animale: niente attesa in partenza, solo se il servizio dice "troppo presto" */
 {const od = SPET.direct; SPET.direct = async function (tx, h) { VYRA.last = 0; return od.call(this, tx, h) }}
+
+/* ============ v135: diretta senza "faccia attaccata": si vede tutta l'inquadratura, con lo sfondo sfocato ai lati come su Instagram ============ */
+(() => { const st = document.createElement('style'); st.textContent = `#lvv{object-fit:contain!important;background:transparent!important;z-index:0}
+#lvbg{position:absolute;inset:-6%;width:112%;height:112%;object-fit:cover;filter:blur(26px) brightness(.55) saturate(1.2);pointer-events:none;z-index:0}#lvbg.mirror{transform:scaleX(-1)}`; document.head.appendChild(st);
+  setInterval(() => { const v = document.getElementById('lvv'); if (!v) return; let b = document.getElementById('lvbg');
+    if (!b) { b = document.createElement('video'); b.id = 'lvbg'; b.muted = true; b.playsInline = true; b.setAttribute('playsinline', ''); b.autoplay = true; v.parentNode.insertBefore(b, v) }
+    if (b.srcObject !== v.srcObject) { b.srcObject = v.srcObject; if (b.srcObject) b.play().catch(() => { }) }
+    b.classList.toggle('mirror', v.classList.contains('mirror')) }, 400) })();
 
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
