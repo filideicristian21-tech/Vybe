@@ -11651,6 +11651,14 @@ window.addEventListener('vybevoip',()=>VOIPREG.send());
 {const op = CALL.open.bind(CALL); CALL.open = function () { const r = op(); try { const c = this.cur, top = c && c.el && c.el.querySelector('.vctop');
     if (top && !top.querySelector('.vcbrand')) top.insertAdjacentHTML('afterbegin', `<div class="vcbrand"><span class="logo">Vybe</span><small>${c.v ? 'Videochiamata Vybe' : 'Chiamata Vybe'}</small></div>`) } catch (e) { } return r }}
 
+/* ============ v139: primo accesso più pulito (niente finestre una sopra l'altra) + piccoli ritocchi ============ */
+/* il "compleanno" aspetta che il giro di benvenuto sia finito e non si apre sopra altre finestre */
+{const ak = BDAY.ask.bind(BDAY); BDAY.ask = function () { try { const a = S.acc; if (a && !a.bdAsked && ((window.ONB && ONB.on) || document.querySelector('#onbx') || document.querySelector('#layer .sheet') || (window.ONB && ONB.need && ONB.need()))) { clearTimeout(this._wt); this._wt = setTimeout(() => this.ask(), 8000); return } } catch (e) { } return ak() }}
+/* niente avvisi vuoti */
+{const t0 = toast; toast = function (m, w) { if (m == null || m === '' || m === 'null' || m === 'undefined') return; return t0(m, w) }}
+/* "Tocca 🔊 per attivare l'audio" solo se nei Reels c'è davvero un video */
+{const sv = switchView; switchView = function (v) { const had = S.soundHint; if (v === 'reels' && !had && !S.sound) { S.soundHint = 1; const r = sv.apply(this, arguments); setTimeout(() => { if (S.view === 'reels' && document.querySelector('#rscroll video')) toast('Tocca 🔊 per attivare l’audio'); else S.soundHint = 0 }, 700); return r } return sv.apply(this, arguments) }}
+
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
 const QUICK=(()=>{try{const a=JSON.parse(localStorage.getItem('vybe_acc')||'null');return!!(a&&a.username&&a.loggedIn!==false)}catch(e){return false}})();
