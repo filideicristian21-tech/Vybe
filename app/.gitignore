@@ -1,0 +1,4 @@
+node_modules/
+
+# file di Firebase per Android: lo mette Codemagic durante la build (variabile GOOGLE_SERVICES_JSON)
+android/app/google-services.json

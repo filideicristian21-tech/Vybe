@@ -11587,6 +11587,42 @@ CALL.applyWant = function () { const w = this.want, c = this.cur; if (!w || Date
 try { const q = new URLSearchParams(location.search); const a = q.get('act'); if (q.get('n') === 'call' && a) window.vybeCallAction(a, q.get('cid') || '') } catch (e) { }
 {const ng = notifGo; notifGo = function (u) { try { const U = new URL(u, location.href); const a = U.searchParams.get('act'); if (U.searchParams.get('n') === 'call' && a) { window.vybeCallAction(a, U.searchParams.get('cid') || ''); return } } catch (e) { } return ng(u) }}
 
+/* ============ APP NATIVA (iPhone e Android): notifiche + chiamate in arrivo a schermo intero ============
+   Il guscio nativo (cartella app/) mi passa:
+   - il token delle notifiche normali (plugin PushNotifications: APNs su iPhone, FCM su Android)
+   - su iPhone anche il token VoIP (window.vybeVoipToken + evento 'vybevoip'), che serve per la schermata di CallKit.
+   Li mando al server (/api/more?m=apns) legati al mio account, come per le notifiche web. */
+const NPUSH={tok:null,perm:'default',wait:null,
+ on(){try{const C=window.Capacitor;return!!(C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.PushNotifications)}catch(e){return false}},
+ android(){try{return window.Capacitor.getPlatform()==='android'}catch(e){return false}},
+ P(){return window.Capacitor.Plugins.PushNotifications},
+ call(o){return vapi('/api/more?m=apns',o)},
+ /* su iPhone il token è di Apple (op 'sub'), su Android è di Firebase (op 'fcm') */
+ subOp(){return this.android()?'fcm':'sub'},
+ register(){return new Promise((res,rej)=>{this.wait={res,rej};setTimeout(()=>{if(this.wait&&this.wait.res===res){this.wait=null;rej({code:'timeout'})}},15000);this.P().register().catch(()=>{this.wait=null;rej({code:'reg'})})})},
+ async send(prefs){if(!this.tok||!S.acc||!CDB.isV())return;try{await this.call(Object.assign({op:this.subOp(),token:this.tok,env:'prod'},prefs?{prefs}:{}))}catch(e){}},
+ async init(){if(!this.on())return;const P=this.P();
+  P.addListener('registration',x=>{const v=x&&x.value;if(!v)return;const old=this.tok;this.tok=v;try{localStorage.setItem('vybe_apns',v)}catch(e){}if(this.wait){const w=this.wait;this.wait=null;w.res(v)}else if(v!==old)this.send()});
+  P.addListener('registrationError',()=>{if(this.wait){const w=this.wait;this.wait=null;w.rej({code:'reg'})}});
+  P.addListener('pushNotificationActionPerformed',a=>{try{const u=a&&a.notification&&a.notification.data&&a.notification.data.url;if(u)notifGo(u)}catch(e){}});
+  try{this.tok=localStorage.getItem('vybe_apns')}catch(e){}
+  try{const r=await P.checkPermissions();this.perm=r.receive==='granted'?'granted':r.receive==='denied'?'denied':'default'}catch(e){}
+  if(this.perm==='granted')P.register().catch(()=>{}); /* il token può cambiare: lo rinnovo a ogni avvio */
+  Object.assign(NOTIF,{
+   sup:()=>true,standalone:()=>true,ios:()=>false,perm:()=>this.perm,reg:async()=>null,sub:async()=>null,
+   enable:async prefs=>{const r=await P.requestPermissions();this.perm=r.receive==='granted'?'granted':r.receive==='denied'?'denied':'default';if(this.perm!=='granted')throw{code:'denied'};
+    const t=await this.register();this.tok=t;await this.call({op:this.subOp(),token:t,env:'prod',prefs:prefs||{msg:1,like:1,fol:1,story:1}});try{localStorage.setItem('vybe_push','1')}catch(e){}return true},
+   disable:async()=>{if(this.tok){try{await this.call({op:'unsub',token:this.tok})}catch(e){}}try{await P.unregister()}catch(e){}try{localStorage.removeItem('vybe_push')}catch(e){}},
+   state:async()=>{if(!this.tok||this.perm!=='granted')return{on:false,prefs:{}};try{const j=await this.call({op:'state',token:this.tok});return{on:!!j.sub,prefs:j.prefs||{}}}catch(e){return{on:true,prefs:{}}}}});
+  PUSHFIX.refresh=async function(){if(this.done||!S.acc||!CDB.isV()||NPUSH.perm!=='granted')return;this.done=true;if(NPUSH.tok)NPUSH.send()}}};
+NPUSH.init();
+/* token VoIP dell'iPhone: arriva dal codice nativo (VybeCalls.swift). Lo mando al server a ogni avvio e quando cambia. */
+const VOIPREG={last:'',
+ async send(){const t=window.vybeVoipToken;if(!t||!/^[0-9a-f]{64,200}$/i.test(t)||!S.acc||!CDB.isV())return;const k=t+'|'+(S.acc.username||'');if(k===this.last)return;
+  try{await vapi('/api/more?m=apns',{op:'voip',token:t,env:window.vybeVoipEnv==='dev'?'dev':'prod'});this.last=k}catch(e){}}};
+window.addEventListener('vybevoip',()=>VOIPREG.send());
+{const ea=enterApp;enterApp=function(){const r=ea.apply(this,arguments);setTimeout(()=>{try{if(NPUSH.on()&&NPUSH.perm==='granted')NPUSH.send();VOIPREG.send()}catch(e){}},3000);return r}}
+
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
 const QUICK=(()=>{try{const a=JSON.parse(localStorage.getItem('vybe_acc')||'null');return!!(a&&a.username&&a.loggedIn!==false)}catch(e){return false}})();
