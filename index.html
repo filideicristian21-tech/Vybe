@@ -11623,6 +11623,29 @@ const VOIPREG={last:'',
 window.addEventListener('vybevoip',()=>VOIPREG.send());
 {const ea=enterApp;enterApp=function(){const r=ea.apply(this,arguments);setTimeout(()=>{try{if(NPUSH.on()&&NPUSH.perm==='granted')NPUSH.send();VOIPREG.send()}catch(e){}},3000);return r}}
 
+/* ============ v137: schermata di chiamata con lo stile di Vybe (viola e nero, logo, "Chiamata Vybe") ============ */
+(() => { const st = document.createElement('style'); st.textContent = `
+.vcall{background:radial-gradient(120% 70% at 15% 0%,rgba(168,85,247,.45),transparent 60%),radial-gradient(90% 60% at 100% 100%,rgba(217,70,239,.32),transparent 60%),linear-gradient(180deg,#1a0b2e 0%,#0c0614 55%,#050308 100%)}
+.vcbg{opacity:.28;mix-blend-mode:screen}
+.vcbrand{display:flex;flex-direction:column;align-items:center;gap:2px;margin-bottom:22px}
+.vcbrand .logo{font-size:38px;color:transparent;background:linear-gradient(90deg,#fff,#e9d5ff 55%,#f0abfc);-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 4px 18px rgba(168,85,247,.55))}
+.vcbrand small{font-size:12.5px!important;opacity:.8!important;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#e9d5ff}
+.vcall.isv.vclive .vcbrand{display:none}
+.vcav{position:relative;padding:6px;border-radius:50%;background:conic-gradient(from 200deg,#a855f7,#d946ef,#7c3aed,#a855f7)}
+.vcav .av{box-shadow:0 0 0 4px #12081f!important}
+.vcall:not(.vclive) .vcav::before,.vcall:not(.vclive) .vcav::after{content:'';position:absolute;inset:-6px;border-radius:50%;border:2px solid rgba(192,132,252,.55);animation:vcw 2.2s ease-out infinite;pointer-events:none}
+.vcall:not(.vclive) .vcav::after{animation-delay:1.1s}
+@keyframes vcw{0%{transform:scale(1);opacity:.9}100%{transform:scale(1.55);opacity:0}}
+.vctop b{font-size:30px!important;letter-spacing:-.01em}
+.vcb i{width:70px!important;height:70px!important;background:rgba(168,85,247,.22)!important;border:1px solid rgba(233,213,255,.18)}
+.vcb.on i{background:#fff!important;color:#2e1065}
+.vcb.red i{background:linear-gradient(160deg,#f87171,#dc2626)!important;border:0;box-shadow:0 10px 30px rgba(220,38,38,.45)}
+.vcb.green i{background:linear-gradient(160deg,#4ade80,#16a34a)!important;border:0;box-shadow:0 10px 30px rgba(34,197,94,.45)}
+.vcb span{font-weight:600;opacity:.9}
+.vcbtns{gap:34px!important}`; document.head.appendChild(st) })();
+{const op = CALL.open.bind(CALL); CALL.open = function () { const r = op(); try { const c = this.cur, top = c && c.el && c.el.querySelector('.vctop');
+    if (top && !top.querySelector('.vcbrand')) top.insertAdjacentHTML('afterbegin', `<div class="vcbrand"><span class="logo">Vybe</span><small>${c.v ? 'Videochiamata Vybe' : 'Chiamata Vybe'}</small></div>`) } catch (e) { } return r }}
+
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
 const QUICK=(()=>{try{const a=JSON.parse(localStorage.getItem('vybe_acc')||'null');return!!(a&&a.username&&a.loggedIn!==false)}catch(e){return false}})();
