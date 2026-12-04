@@ -11689,6 +11689,9 @@ ACT.usage = () => USE.sheet();
 {const rp = renderProfile; renderProfile = function () { const r = rp.apply(this, arguments); try { const box = $('#profileScroll'); const nm = box && box.querySelector('.pname'); if (nm && !box.querySelector('.puse')) nm.insertAdjacentHTML('afterend', USE.pill()) } catch (e) { } return r }}
 setInterval(() => { try { const p = document.querySelector('#profileScroll .puse'); if (p && p.offsetParent) p.outerHTML = USE.pill() } catch (e) { } }, 60000);
 
+/* ============ v141: regali e mance pagati direttamente al creator (Stripe gestisce il rischio): si pagano sulla pagina sicura di Stripe, dove ci sono anche Apple Pay e Google Pay ============ */
+{const ex = PAY.express.bind(PAY); PAY.express = function (box, o) { if (o && (o.k === 'gift' || o.k === 'tip')) { try { o.none && o.none() } catch (e) { } return Promise.resolve(null) } return ex(box, o) }}
+
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
 const QUICK=(()=>{try{const a=JSON.parse(localStorage.getItem('vybe_acc')||'null');return!!(a&&a.username&&a.loggedIn!==false)}catch(e){return false}})();
