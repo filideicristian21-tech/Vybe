@@ -25,6 +25,10 @@ Non serve niente di nuovo da Apple. La push VoIP usa la **stessa chiave APNs** d
 - Nel progetto è già attivo "Voice over IP" tra le modalità in background (Info.plist). Codemagic lo firma come le altre volte.
 - Se Apple chiede perché l'app usa VoIP, scrivi nelle note per la revisione: *"Vybe ha chiamate e videochiamate tra utenti. Usiamo PushKit e CallKit per mostrare le chiamate in arrivo."*
 
+**Aspetto:** la schermata di CallKit mostra il logo di Vybe sul pulsante dell'app e il nome "Vybe", e suona la suoneria di Vybe.
+- Logo: `app/ios/App/App/Assets.xcassets/CallKitIcon.imageset`, bianco su trasparente, 40×40 pt.
+- Suoneria: `app/ios/App/App/vybe_ring.caf`. Per cambiarla, sostituisci il file con un altro `.caf` con lo stesso nome, al massimo 30 secondi.
+
 **Da sapere:**
 
 - **Foto:** sulla schermata di CallKit Apple non permette di mostrare la foto di chi chiama. Succede lo stesso con WhatsApp, che mostra solo il nome.
@@ -51,6 +55,12 @@ Su Android le notifiche con l'app chiusa passano da Firebase (gratuito).
    3. Aggiungi **`FCM_SA`**: il valore è tutto il testo di quel file (ambiente Production).
    4. Fai un nuovo deploy, così il server legge la variabile.
 6. Su Codemagic avvia il workflow **Vybe Android → APK di prova**. Ti dà un file `.apk` da installare sul telefono Android per provare.
+
+**Aspetto su Android:** la schermata di chiamata ha lo stile di Vybe:
+- sfondo dal viola scuro al nero (`#1a0b2e` → `#050308`) con riflessi `#a855f7` e `#d946ef`;
+- logo "Vybe" in alto e la scritta "Chiamata Vybe";
+- foto con l'anello viola/fucsia;
+- pulsanti Rifiuta (rosso) e Rispondi (verde).
 
 **Da sapere su Android:**
 

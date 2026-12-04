@@ -25,7 +25,7 @@
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">#FF0B0A10</item>
+        <item name="android:navigationBarColor">#FF050308</item>
         <item name="android:windowAnimationStyle">@null</item>
     </style>
 </resources>

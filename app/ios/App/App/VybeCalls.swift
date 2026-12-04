@@ -38,7 +38,16 @@ final class VybeCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     weak var bridgeVC: CAPBridgeViewController?
 
     private override init() {
-        let cfg = CXProviderConfiguration()
+        // nome sul pulsante dell'app nella schermata di chiamata ("Vybe Audio", "Vybe Video")
+        let cfg = CXProviderConfiguration(localizedName: "Vybe")
+        // logo di Vybe: PNG bianco su trasparente 40x40 pt (Assets.xcassets/CallKitIcon)
+        if let icon = UIImage(named: "CallKitIcon") {
+            cfg.iconTemplateImageData = icon.pngData()
+        }
+        // suoneria di Vybe (vybe_ring.caf nel bundle dell'app): CallKit la ripete finché non rispondi
+        if Bundle.main.url(forResource: "vybe_ring", withExtension: "caf") != nil {
+            cfg.ringtoneSound = "vybe_ring.caf"
+        }
         cfg.supportsVideo = true
         cfg.maximumCallGroups = 1
         cfg.maximumCallsPerCallGroup = 1
