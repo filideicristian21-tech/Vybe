@@ -11692,6 +11692,72 @@ setInterval(() => { try { const p = document.querySelector('#profileScroll .puse
 /* ============ v141: regali e mance pagati direttamente al creator (Stripe gestisce il rischio): si pagano sulla pagina sicura di Stripe, dove ci sono anche Apple Pay e Google Pay ============ */
 {const ex = PAY.express.bind(PAY); PAY.express = function (box, o) { if (o && (o.k === 'gift' || o.k === 'tip')) { try { o.none && o.none() } catch (e) { } return Promise.resolve(null) } return ex(box, o) }}
 
+/* ============ v142: Portafoglio con le Scintille ✨ (100 Scintille = 1 €): carta salvata, ricariche, regali in diretta con le Scintille ============ */
+const WAL = {
+  w: null,
+  async info(force) { if (this.w && !force && Date.now() - this.w._t < 20000) return this.w; const j = await PAY.call({ op: 'w_info' }); j._t = Date.now(); this.w = j; return j },
+  n(c) { return Number(c || 0).toLocaleString('it-IT') },
+  eur(c) { return PAY.eur(c) },
+  err(e) { return { teen: 'Il portafoglio è disponibile dai 18 anni', banned: 'Account bloccato', slow: 'Troppi tentativi, riprova tra poco', notready: 'I pagamenti si attivano appena Stripe conferma l’account', coins: 'Scintille insufficienti: ricarica il portafoglio', norecv: 'Questa persona non ha ancora attivato i regali', nocoins: 'Questa persona per ora riceve solo regali con la carta', teenrecv: 'Questa persona non può ricevere regali', pack: 'Pacchetto non valido' }[e && e.code] || 'Qualcosa non va, riprova' },
+  async go(op, o, k) { toast('Apro il pagamento sicuro…'); try { const j = await PAY.call(Object.assign({ op }, o || {}));
+      if (j.ok) { this.w = null; PAY.done(Object.assign({ k: 'coins' }, j)); this.refresh(); return }
+      if (!j.url || !/^https:\/\/checkout\.stripe\.com\//.test(j.url)) throw { code: 'url' }; const L = PAY.pend(); L.push({ s: j.id, k, t: Date.now() }); PAY.setPend(L); location.href = j.url }
+    catch (e) { toast(this.err(e)) } },
+  refresh() { const sh = document.querySelector('#walSh'); if (sh) { closeOv(sh.closest('.ov')); setTimeout(() => this.open(), 250) } },
+  async open() {
+    if (S.teen || S.age < 18) { openSheet(`<div style="padding:10px 22px 24px;text-align:center"><div style="font-size:40px">✨</div><h3>Il portafoglio è disponibile dai 18 anni</h3><p class="sub" style="margin-top:6px">Puoi comunque mandare cuori e commenti nelle dirette.</p></div>`); return }
+    const sh = openSheet(`<div id="walSh" class="walsh"><div class="shead">✨ Portafoglio</div><div class="walload">Carico il tuo portafoglio…</div></div>`);
+    let w; try { w = await this.info(true) } catch (e) { $('.walload', sh).textContent = 'Non riesco a caricare il portafoglio, riprova tra poco.'; return }
+    const app = document.documentElement.classList.contains('storeapp'); const packs = Object.entries(w.packs || {}).sort((a, b) => a[1] - b[1]);
+    const L = (w.log || []).slice(0, 12).map(x => { const d = new Date(x.t); const when = d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+      if (x.k === 'in') return `<div class="wl"><span>➕ Ricarica</span><small>${when}</small><b class="pos">+${this.n(x.c)}</b></div>`;
+      const g = (PAY.i && PAY.i.gifts || {})[x.g] || {}; const u = Object.values(USERS).find(p => p && p.rid === x.to) || {}; return `<div class="wl"><span>${g.e || '🎁'} ${esc(g.n || 'Regalo')}${u.u ? ' a @' + esc(u.u) : ''}</span><small>${when}</small><b>−${this.n(x.c)}</b></div>` }).join('');
+    const creator = (w.earn || w.paid || w.owe) ? `<div class="wcard wcr"><div><small>Guadagni dai regali (dopo la commissione di Vybe)</small><b>${this.eur(w.earn || 0)}</b></div><p>Versati sul tuo conto Stripe: <b>${this.eur(w.paid || 0)}</b>${w.owe > 0 ? ` · in arrivo: <b>${this.eur(w.owe)}</b>` : ''}</p></div>` : '';
+    $('#walSh', sh).innerHTML = `<div class="shead">✨ Portafoglio</div>
+      <div class="walbal"><small>Il tuo saldo</small><b>${this.n(w.coins)} <span>Scintille</span></b><em>= ${this.eur(w.coins)}</em></div>
+      ${app ? `<p class="walnote">Per ora le Scintille si ricaricano dal sito <b>vybe-pink-pi.vercel.app</b>. La ricarica dentro l'app arriva presto.</p>` : `
+      <div class="wcard"><div class="wcl">💳 ${w.card ? `<span><b>${esc(String(w.card.b || 'carta').toUpperCase())} •••• ${esc(w.card.l4 || '')}</b><small>Scade ${String(w.card.m || '').padStart(2, '0')}/${String(w.card.y || '').slice(-2)}</small></span>` : '<span><b>Nessuna carta salvata</b><small>Aggiungila per ricaricare con un tocco</small></span>'}</div>
+        <div class="wcb">${w.card ? '<button class="link" id="wCh">Cambia</button><button class="link red" id="wDel">Rimuovi</button>' : '<button class="btn sm" id="wAdd">Aggiungi carta</button>'}</div></div>
+      <div class="walh">Ricarica</div><div class="walpk">${packs.map(([id, c]) => `<button data-p="${id}"><b>${this.n(c)}</b><span>✨</span><small>${this.eur(c)}</small></button>`).join('')}</div>
+      <p class="walnote">Paghi in modo sicuro con Stripe (carta, Apple Pay, Google Pay). Vybe non vede mai i dati della carta. Le Scintille si usano per i regali nelle dirette e non sono rimborsabili in denaro.</p>`}
+      ${creator}
+      ${L ? `<div class="walh">Movimenti</div><div class="wlog">${L}</div>` : ''}`;
+    const q = s => $(s, sh); if (q('#wAdd')) q('#wAdd').onclick = () => this.go('w_card', {}, 'card'); if (q('#wCh')) q('#wCh').onclick = () => this.go('w_card', {}, 'card');
+    if (q('#wDel')) q('#wDel').onclick = () => confirmSheet('Rimuovere la carta?', 'Potrai aggiungerla di nuovo quando vuoi.', 'Rimuovi', async () => { try { await PAY.call({ op: 'w_carddel' }); toast('Carta rimossa'); this.w = null; this.refresh() } catch (e) { toast(this.err(e)) } });
+    $$('[data-p]', sh).forEach(b => b.onclick = () => { const c = (w.packs || {})[b.dataset.p]; const run = () => this.go('w_topup', { p: b.dataset.p }, 'coins');
+      if (w.card) confirmSheet('Ricaricare ' + this.n(c) + ' Scintille?', 'Addebito di ' + this.eur(c) + ' sulla carta ' + String(w.card.b || '').toUpperCase() + ' •••• ' + w.card.l4 + '.', 'Paga ' + this.eur(c), run); else run() });
+  }
+};
+ACT.coinMenu = () => WAL.open();
+(() => { const st = document.createElement('style'); st.textContent = `.walsh{padding:0 0 18px}.walload{padding:30px 20px;text-align:center;opacity:.7}
+.walbal{margin:4px 16px 14px;padding:18px;border-radius:20px;background:radial-gradient(120% 120% at 0% 0%,rgba(217,70,239,.35),transparent 60%),linear-gradient(135deg,#2e1065,#130a24);text-align:center}
+.walbal small{display:block;opacity:.75;font-size:12.5px}.walbal b{display:block;font-size:34px;letter-spacing:-.02em;margin:4px 0 2px}.walbal b span{font-size:16px;font-weight:600;opacity:.85}.walbal em{font-style:normal;opacity:.7;font-size:13px}
+.wcard{margin:0 16px 12px;padding:12px 14px;border-radius:16px;background:rgba(127,127,127,.1);display:flex;align-items:center;justify-content:space-between;gap:10px}.wcl{display:flex;align-items:center;gap:10px;font-size:20px}.wcl span{display:flex;flex-direction:column;font-size:14px}.wcl small{opacity:.65;font-size:12px}
+.wcb{display:flex;gap:10px}.wcb .red{color:#f87171}.btn.sm{padding:8px 14px;font-size:13.5px;width:auto}
+.walh{margin:12px 18px 8px;font-weight:700;font-size:14px}.walpk{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 16px}.walpk button{padding:12px 6px;border-radius:16px;background:rgba(168,85,247,.14);border:1px solid rgba(168,85,247,.3);color:inherit;display:flex;flex-direction:column;align-items:center;gap:1px}
+.walpk b{font-size:18px}.walpk small{opacity:.75;font-size:12px}.walnote{margin:10px 18px;font-size:12px;opacity:.65;line-height:1.4}
+.wcr{flex-direction:column;align-items:flex-start}.wcr small{display:block;opacity:.65;font-size:12px}.wcr b{font-size:18px}.wcr p{margin:4px 0 0;font-size:12.5px;opacity:.8}
+.wlog{margin:0 16px}.wl{display:grid;grid-template-columns:1fr auto;padding:9px 2px;border-bottom:1px solid rgba(127,127,127,.15);font-size:13.5px}.wl small{grid-column:1;opacity:.55;font-size:11.5px}.wl b{grid-row:1/3;grid-column:2;align-self:center}.wl b.pos{color:#4ade80}
+.gcoin{display:flex;flex-direction:column;gap:8px;padding:4px 16px 18px}.gcoin .btn{width:100%}`; document.head.appendChild(st) })();
+/* voce nel menu ☰, sezione "Crea e guadagna" */
+PMENU.SECT.forEach(s => { if (s[0] === 'Crea e guadagna' && !s[1].includes('coinMenu')) s[1].unshift('coinMenu') });
+{const opm = profileMenu; profileMenu = function () { const r = opm.apply(this, arguments); try { const M = [...document.querySelectorAll('#layer .menu')].pop(); if (M && !M.querySelector('#coinMenu')) {
+      const b = document.createElement('button'); b.id = 'coinMenu'; b.innerHTML = `<span class="mi">✨</span><div>Portafoglio<small>Scintille, carta e ricariche</small></div>`; b.onclick = () => { closeAll(); setTimeout(() => WAL.open(), 220) };
+      M.appendChild(b); PMENU.organize(true) } } catch (e) { } return r }}
+/* esito di ricariche e carta */
+{const dn = PAY.done.bind(PAY); PAY.done = function (r, p) { if (r && r.k === 'coins') { WAL.w = null; this.party('✨', 'Ricarica riuscita!', `${WAL.n(r.c || r.amt || 0)} Scintille aggiunte al tuo portafoglio.`); return } if (r && r.k === 'card') { WAL.w = null; toast('💳 Carta salvata'); return } return dn(r, p) }}
+/* regalo in diretta: scegli se pagarlo con le Scintille o con la carta */
+{const gs = PAY.giftSheet.bind(PAY); PAY.giftSheet = async function (h) { const r = await gs(h); try { const sh = [...document.querySelectorAll('#layer .ov')].pop(); if (!sh || !sh.querySelector('.pygrid')) return r; const info = this.i || {};
+    $$('[data-g]', sh).forEach(b => { b.onclick = async () => { const g = (info.gifts || {})[b.dataset.g]; if (!g) return; closeOv(sh); let w = null; try { w = await WAL.info() } catch (e) { }
+      const enough = w && w.coins >= g.p; const app = document.documentElement.classList.contains('storeapp');
+      const ch = openSheet(`<div class="shead">${g.e} ${esc(g.n)}</div><div class="gcoin">
+        <button class="btn" id="gcC" ${enough ? '' : 'disabled'}>Invia con ✨ ${WAL.n(g.p)} Scintille</button>
+        <p class="walnote" style="margin:0 2px">${w ? `Saldo: <b>${WAL.n(w.coins)}</b> Scintille` : ''}${!enough && !app ? ' · <a href="#" id="gcR">Ricarica</a>' : ''}</p>
+        ${app ? '' : `<button class="btn ghost" id="gcK">Paga ${this.eur(g.p)} con carta o Apple Pay</button>`}</div>`);
+      const go = $('#gcC', ch); if (go) go.onclick = async () => { go.disabled = true; try { const j = await this.call({ op: 'w_gift', to: h, g: b.dataset.g, ctx: h }); WAL.w = null; closeOv(ch); this.done(j) } catch (e) { go.disabled = false; toast(WAL.err(e)) } };
+      const k = $('#gcK', ch); if (k) k.onclick = () => { closeOv(ch); this.go({ k: 'gift', g: b.dataset.g, to: h, ctx: h }, g.e + ' ' + g.n) };
+      const rr = $('#gcR', ch); if (rr) rr.onclick = e => { e.preventDefault(); closeOv(ch); setTimeout(() => WAL.open(), 220) } } }) } catch (e) { } return r }}
+
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
 const QUICK=(()=>{try{const a=JSON.parse(localStorage.getItem('vybe_acc')||'null');return!!(a&&a.username&&a.loggedIn!==false)}catch(e){return false}})();
