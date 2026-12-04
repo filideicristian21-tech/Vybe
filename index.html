@@ -8887,7 +8887,12 @@ PAY.badge=function(el,on){if(!el)return;const b=el.querySelector('.vpb');if(on&&
   (async()=>{try{if(!PAY.ok())await PAY.info();if(!PAY.ok())return;const[q,c]=await Promise.all([PAY.call({op:'vpq',L:[w.rid]}),PAY.canRecv([w.rid])]);const vp=(q.on||[]).includes(w.rid);
    const tick=()=>{if(!ov.isConnected)return clearInterval(t);PAY.badge($('.pname',ov),vp);const pb=$('.pbtns',ov);if(pb&&c.includes(w.rid)&&!S.teen&&!$('.pytipb',pb)){pb.insertAdjacentHTML('beforeend','<button class="fbtn pytipb">💸 Supporta</button>');$('.pytipb',pb).onclick=()=>PAY.tipSheet(w.rid)}};const t=setInterval(tick,800);tick()}catch(e){}})();return r}}
 /* regali a pagamento nella diretta */
-{const lw=liveWatch;liveWatch=function(h){const r=lw.apply(this,arguments);PAY.liveH=h;(async()=>{try{await PAY.info();if(!PAY.ok())return;for(let i=0;i<20;i++){const b=$('#lvgift');if(b){b.onclick=e=>{e.preventDefault();PAY.giftSheet(h)};return}await new Promise(r=>setTimeout(r,300))}}catch(e){}})();return r}}
+/* v138 – regali veri nelle dirette: il pulsante 🎁 apre sempre il pagamento con Stripe.
+   Prima veniva collegato solo se la diretta si apriva entro 6 secondi: con la rete lenta restavano i regali finti ("Per ora i regali sono gratis"). */
+{const lw=liveWatch;liveWatch=function(h){PAY.liveH=h;PAY.info().catch(()=>{});return lw.apply(this,arguments)}}
+document.addEventListener('click',async e=>{const b=e.target&&e.target.closest?e.target.closest('#lvgift'):null;if(!b||!PAY.liveH)return;
+ e.stopPropagation();e.preventDefault();let i=PAY.i;if(!i||!i.on)i=await PAY.info(true);
+ if(i&&i.on)return PAY.giftSheet(PAY.liveH);const f=b.onclick;if(typeof f==='function')f.call(b,e)},true);
 /* menu del profilo */
 {const pm=profileMenu;profileMenu=function(){const r=pm.apply(this,arguments);(async()=>{try{await PAY.info();if(!PAY.ok())return;const ms=$$('#layer .ov .menu');const m=ms[ms.length-1];if(!m||$('#pyMenu',m))return;
   const items=[`<button id="pyMenu"><span class="mi">✨</span><div>Vybe+<small>${PAY.vp()?'Attivo · temi e vantaggi':'Badge ✓, temi e avatar esclusivi'}</small></div></button>`];
