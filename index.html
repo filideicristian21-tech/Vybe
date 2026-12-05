@@ -11543,10 +11543,11 @@ VYRA.ask = async function (tx, h) { const sys = this.sys() + '\nRispondi in modo
 /* ============ v135: diretta senza "faccia attaccata": si vede tutta l'inquadratura, con lo sfondo sfocato ai lati come su Instagram ============ */
 (() => { const st = document.createElement('style'); st.textContent = `#lvv{object-fit:contain!important;background:transparent!important;z-index:0}
 #lvbg{position:absolute;inset:-6%;width:112%;height:112%;object-fit:cover;filter:blur(26px) brightness(.55) saturate(1.2);pointer-events:none;z-index:0}#lvbg.mirror{transform:scaleX(-1)}`; document.head.appendChild(st);
+  /* v143: lo sfondo sfocato è un disegno (canvas) preso dal video, non un secondo video: su iPhone lo stesso video in due posti diventava nero per chi guarda */
   setInterval(() => { const v = document.getElementById('lvv'); if (!v) return; let b = document.getElementById('lvbg');
-    if (!b) { b = document.createElement('video'); b.id = 'lvbg'; b.muted = true; b.playsInline = true; b.setAttribute('playsinline', ''); b.autoplay = true; v.parentNode.insertBefore(b, v) }
-    if (b.srcObject !== v.srcObject) { b.srcObject = v.srcObject; if (b.srcObject) b.play().catch(() => { }) }
-    b.classList.toggle('mirror', v.classList.contains('mirror')) }, 400) })();
+    if (!b) { b = document.createElement('canvas'); b.id = 'lvbg'; b.width = 72; b.height = 128; v.parentNode.insertBefore(b, v) }
+    b.classList.toggle('mirror', v.classList.contains('mirror'));
+    try { const W = v.videoWidth, H = v.videoHeight; if (!W || !H) return; const x = b.getContext('2d'), r = Math.max(72 / W, 128 / H), w = W * r, h = H * r; x.drawImage(v, (72 - w) / 2, (128 - h) / 2, w, h) } catch (e) { } }, 250) })();
 
 /* ============ v136: chiamate che resistono al segnale debole (ricollegamento automatico senza chiudere) + pronte per la schermata di chiamata dell'app nativa ============ */
 /* 1) Ricollegamento: se il segnale cade, chi ha chiamato rinegozia un nuovo percorso; i due telefoni si scambiano i dati cifrati con la chiave della chat */
@@ -11757,6 +11758,137 @@ PMENU.SECT.forEach(s => { if (s[0] === 'Crea e guadagna' && !s[1].includes('coin
       const go = $('#gcC', ch); if (go) go.onclick = async () => { go.disabled = true; try { const j = await this.call({ op: 'w_gift', to: h, g: b.dataset.g, ctx: h }); WAL.w = null; closeOv(ch); this.done(j) } catch (e) { go.disabled = false; toast(WAL.err(e)) } };
       const k = $('#gcK', ch); if (k) k.onclick = () => { closeOv(ch); this.go({ k: 'gift', g: b.dataset.g, to: h, ctx: h }, g.e + ' ' + g.n) };
       const rr = $('#gcR', ch); if (rr) rr.onclick = e => { e.preventDefault(); closeOv(ch); setTimeout(() => WAL.open(), 220) } } }) } catch (e) { } return r }}
+
+/* ============ v143: dirette che si vedono davvero da chi guarda + BATTLE tra due dirette ============ */
+/* 1) prima di trasmettere o guardare aspetto i server "ponte" (TURN): sulle reti dei telefoni il collegamento diretto spesso non passa e lo schermo restava nero */
+LIVE.opening = false;
+{const lh = liveHost; liveHost = async function () { if (LIVE.cur || LIVE.opening) return; LIVE.opening = true; try { await ICEF.get() } catch (e) { } finally { LIVE.opening = false } return lh.apply(this, arguments) }}
+{const lw = liveWatch; liveWatch = async function (h) { if (LIVE.cur || LIVE.opening) return; LIVE.opening = true; try { await ICEF.get() } catch (e) { } finally { LIVE.opening = false } LIVE.watchH = h; return lw.apply(this, arguments) }}
+/* registro dei collegamenti delle dirette (serve a capire i problemi sui telefoni veri) */
+{const RP = window.RTCPeerConnection; if (RP) { const W = function (c, o) { const pc = new RP(c, o); try { if (LIVE.cur && !CALL.cur) { const tag = 'live ' + (LIVE.cur.host ? 'h' : 'v') + (BT.on ? 'B' : '');
+    pc.addEventListener('connectionstatechange', () => { if (['connected', 'failed'].includes(pc.connectionState)) clog(`${tag} conn=${pc.connectionState} turn=${ICEF.turn ? 1 : 0} loc=${ctypes(pc.localDescription && pc.localDescription.sdp)} rem=${ctypes(pc.remoteDescription && pc.remoteDescription.sdp)}`) }) } } catch (e) { } return pc };
+  W.prototype = RP.prototype; try { Object.setPrototypeOf(W, RP) } catch (e) { } window.RTCPeerConnection = W } }
+/* 2) chi guarda: collegato ma senza immagini per 8 secondi → chiedo di nuovo il video al telefono di chi trasmette */
+setInterval(() => { try { const c = LIVE.cur; if (!c || c.host || !LIVE.watchH) return; const v = document.getElementById('lvv'), st = c.st; if (!v || !st || !st.alive) return;
+  if (v.videoWidth > 0) { st.noImg = 0; if (v.paused) v.play().catch(() => { }); return }
+  if (!st.pc || st.pc.connectionState !== 'connected') return; st.noImg = (st.noImg || 0) + 1;
+  if (st.noImg === 8) { st.noImg = 0; const s = document.getElementById('lvst'); if (s) s.textContent = 'Carico il video…'; clog('live v noimg'); CDB.call({ op: 'live_join', h: LIVE.watchH }).catch(() => { }) } } catch (e) { } }, 1000);
+
+/* 3) BATTLE: due persone in diretta si sfidano per 3 minuti, metà schermo a testa; vince chi riceve più cuori e regali */
+const BT = { on: null, doneId: '', seenInv: 0, seenBr: 0, off: 0, ac: null,
+  me() { return Real.uid },
+  now() { return Date.now() + this.off },
+  ov() { const w = document.querySelector('#layer .lvwrap'); return w ? w.closest('.ovf') : null },
+  unlock() { try { if (!this.ac) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) this.ac = new AC() } if (this.ac && this.ac.state !== 'running') this.ac.resume().catch(() => { }) } catch (e) { } },
+  err(e) { const c = e && (e.code || (e.body && e.body.error) || e.error); const s = e && e.status;
+    return s === 409 || c === 'busy' ? 'È già in una battle, riprova tra poco' : s === 404 ? 'Non è più in diretta' : s === 429 ? 'Aspetta qualche secondo' : s === 403 ? 'Non puoi sfidare questa persona' : 'Non riesco, controlla la connessione' },
+  /* chi trasmette tocca ⚔️: scelgo chi sfidare tra chi è in diretta ora */
+  async pick() { this.unlock(); if (this.on && !this.fin(this.on)) return toast('Sei già in una battle ⚔️'); try { await LIVE.refresh() } catch (e) { }
+    const L = (LIVE.list || []).filter(x => x.h !== this.me());
+    const sh = openSheet(`<div class="shead">⚔️ Sfida qualcuno a una Battle</div><p class="btnote">3 minuti, metà schermo a testa. Vince chi riceve più ❤️ e regali dai suoi spettatori.</p>
+     ${L.length ? L.map(x => { const w = USERS['r_' + x.h] || { u: 'utente' }; return `<div class="lsrow btrow">${avHTML(w, 42)}<div><b>${esc(w.u || '')}</b><small>${esc(x.title || 'In diretta')} · 👁 ${x.n || 0}</small></div><button class="btn btinv" data-to="${x.h}">Sfida</button></div>` }).join('')
+      : `<div class="btempty">😴 Nessun altro è in diretta adesso.<br>Quando un tuo amico va in diretta lo trovi qui.</div>`}<div style="height:14px"></div>`);
+    $$('.btinv', sh).forEach(b => b.onclick = async () => { b.disabled = true; try { await CDB.call({ op: 'live_bt', a: 'inv', to: b.dataset.to }); closeOv(sh); const w = USERS['r_' + b.dataset.to] || {}; toast(`Sfida inviata a @${w.u || ''} ⚔️ Aspetto la risposta…`) } catch (e) { b.disabled = false; toast(this.err(e)) } }) },
+  /* risposte del server della diretta (sia di chi trasmette sia di chi guarda) */
+  poll(b, r, host) { if (!r) return; try {
+    if (host && r.bi && r.bi.t !== this.seenInv && !(this.on && !this.fin(this.on))) { this.seenInv = r.bi.t; this.invite(r.bi) }
+    if (host && r.br && r.br.t !== this.seenBr) { this.seenBr = r.br.t; toast(`@${r.br.u} ha rifiutato la sfida`) }
+    if (r.bt) { if (r.bt.now) this.off = r.bt.now - Date.now(); if (r.bt.id === this.doneId) return; this.state(r.bt, host) }
+    else if (this.on) this.stop() } catch (e) { } },
+  invite(bi) { this.unlock(); const sh = openSheet(`<div class="btinvsh"><div class="btvs">⚔️</div><h3>@${esc(bi.u)} ti sfida a una Battle!</h3><p>3 minuti, metà schermo a testa. Vince chi riceve più ❤️ e regali.</p>
+     <button class="btn" id="btYes">Accetta la sfida</button><button class="link" id="btNo">No, grazie</button><div class="btcd" id="btCd">25</div></div>`);
+    let n = 25; const t = setInterval(() => { n--; const c = $('#btCd', sh); if (c) c.textContent = n; if (n <= 0 || !sh.isConnected) { clearInterval(t); if (sh.isConnected) closeOv(sh) } }, 1000);
+    $('#btYes', sh).onclick = async () => { this.unlock(); clearInterval(t); closeOv(sh); try { const j = await CDB.call({ op: 'live_bt', a: 'yes' }); if (j && j.bt) this.state(Object.assign({ sa: 0, sb: 0, end: 0 }, j.bt), true) } catch (e) { toast(this.err(e)) } };
+    $('#btNo', sh).onclick = () => { clearInterval(t); closeOv(sh); CDB.call({ op: 'live_bt', a: 'no' }).catch(() => { }) } },
+  fin(bt) { return !!(bt.end || this.now() >= bt.t0 + bt.dur) },
+  /* inizio, punteggi e fine */
+  state(bt, host) { const ov = this.ov(); if (!ov) return; const first = !this.on || this.on.id !== bt.id;
+    const res = !first && this.on.res; this.on = Object.assign({}, bt, { host }, res ? { res } : {}); this.bar(ov);
+    if (first) { ov.querySelector('.lvwrap').classList.add('btm'); if (host && !this.fin(bt)) this.media(ov).catch(e => clog('bt media ' + (e && e.name || e))) }
+    if (this.fin(bt) && !this.on.res) { this.on.res = Date.now(); this.result(ov) }
+    if (this.on.res && Date.now() - this.on.res > 9000) { this.doneId = bt.id; this.stop() } },
+  side() { const bt = this.on, left = this.on.host ? this.me() : (LIVE.watchH || bt.a), L = left === bt.b ? 'b' : 'a', R = L === 'a' ? 'b' : 'a';
+    return { L, R, ln: bt['u' + L], rn: bt['u' + R], ls: bt['s' + L] || 0, rs: bt['s' + R] || 0 } },
+  bar(ov) { let b = $('#btbar', ov); if (!b) { $('.lvwrap', ov).insertAdjacentHTML('beforeend', `<div class="btbar" id="btbar"><div class="btnm"><span class="btl"></span><span class="btt"></span><span class="btr"></span></div><div class="btpg"><i class="btpl"><b></b></i><i class="btpr"><b></b></i></div><div class="btms"></div></div>`); b = $('#btbar', ov);
+      clearInterval(this.tk); this.tk = setInterval(() => { if (!b.isConnected || !this.on) return clearInterval(this.tk); this.clock(b) }, 500) }
+    const s = this.side(), tot = s.ls + s.rs, pl = tot ? Math.max(8, Math.min(92, s.ls / tot * 100)) : 50;
+    $('.btl', b).textContent = '@' + (s.ln || ''); $('.btr', b).textContent = '@' + (s.rn || ''); $('.btpl', b).style.width = pl + '%';
+    $('.btpl b', b).textContent = s.ls.toLocaleString('it-IT'); $('.btpr b', b).textContent = s.rs.toLocaleString('it-IT'); this.clock(b) },
+  clock(b) { const bt = this.on; if (!bt) return; const t = $('.btt', b), m = $('.btms', b), n = this.now();
+    if (bt.res) { t.textContent = '⚔️ Fine'; return }
+    if (n < bt.t0) { t.textContent = '⚔️ ' + Math.ceil((bt.t0 - n) / 1000); m.textContent = 'La battle sta per iniziare!'; return }
+    const left = Math.max(0, bt.t0 + bt.dur - n), s = Math.ceil(left / 1000); t.textContent = '⚔️ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    m.textContent = bt.host ? 'Chiedi ai tuoi spettatori di toccare ❤️ e mandare regali!' : `Tocca ❤️ per far vincere @${this.side().ln}!`; m.classList.toggle('hurry', s <= 30) },
+  result(ov) { const b = $('#btbar', ov); if (!b) return; const s = this.side(); const m = $('.btms', b);
+    const win = s.ls === s.rs ? '' : (s.ls > s.rs ? s.ln : s.rn); m.classList.remove('hurry');
+    m.innerHTML = win ? `🏆 Ha vinto <b>@${esc(win)}</b>!` : '🤝 Pareggio!'; b.classList.add('done');
+    const me = (Real.docs[this.me()] || {}).u || (S.acc && S.acc.username); if (this.on.host && win && win === me && typeof v3burst === 'function') { v3burst(innerWidth / 2, innerHeight * .35, '🏆'); setTimeout(() => v3burst(innerWidth / 3, innerHeight * .4, '🎉'), 300) }
+    this.unmix() },
+  /* chi trasmette: prendo il video dell'avversario e mando agli spettatori le due metà unite in un solo video */
+  async media(ov) { const bt = this.on, me = this.me(), opp = bt.a === me ? bt.b : bt.a, v = $('#lvv', ov); if (!v) return;
+    const cv = document.createElement('canvas'); cv.width = 720; cv.height = 640; cv.id = 'lvbc'; $('.lvwrap', ov).insertBefore(cv, $('.lvshade', ov));
+    const ov2 = document.createElement('video'); ov2.id = 'lvbo'; ov2.playsInline = true; ov2.setAttribute('playsinline', ''); ov2.autoplay = true; $('.lvwrap', ov).appendChild(ov2);
+    const M = this.M = { cv, ov2, opp, alive: true, out: null, aout: null };
+    const x = cv.getContext('2d'); const cover = (el, dx, mir) => { const W = el.videoWidth, H = el.videoHeight; x.save(); x.beginPath(); x.rect(dx, 0, 360, 640); x.clip();
+      if (W && H) { const r = Math.max(360 / W, 640 / H), w = W * r, h = H * r; if (mir) { x.translate(dx + 360, 0); x.scale(-1, 1); x.drawImage(el, (360 - w) / 2, (640 - h) / 2, w, h) } else x.drawImage(el, dx + (360 - w) / 2, (640 - h) / 2, w, h) }
+      else { x.fillStyle = '#16121f'; x.fillRect(dx, 0, 360, 640); x.fillStyle = 'rgba(255,255,255,.7)'; x.font = '600 22px system-ui'; x.textAlign = 'center'; x.fillText('Mi collego…', dx + 180, 330) } x.restore() };
+    M.draw = setInterval(() => { if (!M.alive) return; cover(v, 0, false); cover(ov2, 360, false); x.fillStyle = '#fff'; x.fillRect(358, 0, 4, 640) }, 42);
+    try { M.out = cv.captureStream(24).getVideoTracks()[0] } catch (e) { clog('bt capture ' + (e && e.name)); }
+    M.pull = btPull(opp, s => { if (ov2.srcObject !== s) { ov2.srcObject = s; ov2.play().catch(() => { ov2.muted = true; ov2.play().catch(() => { }) }) } this.mix(v.srcObject, s) });
+    /* ogni secondo: tutti gli spettatori (non l'avversario) ricevono il video unito */
+    const swap = () => { if (!M.alive) return; const st = LIVE.cur && LIVE.cur.st; if (!st || !st.peers) return;
+      st.peers.forEach((pc, vid) => { if (vid === opp) return; pc.getSenders().forEach(s => { if (!s.track) return;
+        if (s.track.kind === 'video' && M.out && s.track !== M.out) s.replaceTrack(M.out).catch(() => { });
+        if (s.track.kind === 'audio' && M.aout && s.track !== M.aout) s.replaceTrack(M.aout).catch(() => { }) }) }) };
+    M.sw = setInterval(swap, 1000); swap() },
+  /* audio: la mia voce + quella dell'avversario, solo se l'audio del telefono è sbloccato (altrimenti resta la mia voce) */
+  mix(mine, opp) { const M = this.M; if (!M || M.aout || !mine || !opp) return; try { this.unlock(); const ac = this.ac; if (!ac || ac.state !== 'running') return;
+      const mt = mine.getAudioTracks()[0], ot = opp.getAudioTracks()[0]; if (!mt || !ot) return; const d = ac.createMediaStreamDestination();
+      M.src = [ac.createMediaStreamSource(new MediaStream([mt])), ac.createMediaStreamSource(new MediaStream([ot]))]; M.src.forEach(s => s.connect(d)); M.aout = d.stream.getAudioTracks()[0] } catch (e) { clog('bt mix ' + (e && e.name)) } },
+  unmix() { const M = this.M; if (!M) return; M.alive = false; clearInterval(M.draw); clearInterval(M.sw); try { M.pull && M.pull.stop() } catch (e) { }
+    const v = $('#lvv'), raw = v && v.srcObject, vt = raw && raw.getVideoTracks()[0], at = raw && raw.getAudioTracks()[0], st = LIVE.cur && LIVE.cur.st;
+    if (st && st.peers) st.peers.forEach(pc => pc.getSenders().forEach(s => { if (!s.track) return; if (s.track.kind === 'video' && vt && s.track !== vt) s.replaceTrack(vt).catch(() => { }); if (s.track.kind === 'audio' && at && s.track !== at) s.replaceTrack(at).catch(() => { }) }));
+    try { M.src && M.src.forEach(s => s.disconnect()) } catch (e) { } try { M.out && M.out.stop() } catch (e) { }
+    try { M.ov2.srcObject = null; M.ov2.remove() } catch (e) { } try { M.cv.remove() } catch (e) { } this.M = null },
+  stop() { this.unmix(); clearInterval(this.tk); const ov = this.ov(); if (ov) { const w = $('.lvwrap', ov); if (w) w.classList.remove('btm'); const b = $('#btbar', ov); if (b) b.remove() } this.on = null },
+  async end() { if (!this.on) return; try { await CDB.call({ op: 'live_bt', a: 'end' }) } catch (e) { } }
+};
+/* collegamento "da spettatore" alla diretta dell'avversario, senza schermata */
+function btPull(h, onStream) { const st = { alive: true, pc: null, t: Date.now() };
+  const accept = async sdp => { if (st.pc) try { st.pc.close() } catch (e) { } const pc = new RTCPeerConnection({ iceServers: LIVE.ice }); st.pc = pc;
+    pc.ontrack = e => { if (e.streams && e.streams[0]) onStream(e.streams[0]) };
+    await pc.setRemoteDescription({ type: 'offer', sdp }); await pc.setLocalDescription(await pc.createAnswer()); await LIVE.waitIce(pc); try { await CDB.call({ op: 'live_sig', h, sdp: pc.localDescription.sdp }) } catch (e) { } };
+  CDB.call({ op: 'live_join', h }).catch(() => { });
+  const loop = async () => { if (!st.alive) return; try { const r = await CDB.call({ op: 'live_poll', h, _bt: 1 }); if (!r.live) { st.alive = false; return }
+      if (r.offer) accept(r.offer).catch(() => { }); const bad = !st.pc || ['failed', 'disconnected', 'closed'].includes(st.pc.connectionState);
+      if (bad && Date.now() - st.t > 12000) { st.t = Date.now(); CDB.call({ op: 'live_join', h }).catch(() => { }) } } catch (e) { } if (st.alive) setTimeout(loop, 1200) };
+  loop(); return { stop() { st.alive = false; try { st.pc && st.pc.close() } catch (e) { } } } }
+/* ascolto le risposte del server della diretta */
+{const cc = CDB.call; CDB.call = async function (b) { const r = await cc.apply(this, arguments);
+  try { if (b && b.op === 'live_poll' && !b._bt && LIVE.cur) { const host = !!LIVE.cur.host; if (host ? !b.h || b.h === Real.uid : b.h === LIVE.watchH) BT.poll(b, r, host) } } catch (e) { } return r }}
+/* pulsante ⚔️ per chi trasmette; chiudendo la diretta finisce anche la battle */
+{const lu = liveUI; liveUI = function (host) { const ov = lu.apply(this, arguments); try { BT.stop(); BT.doneId = '';
+  if (host) { const mic = $('#lvmic', ov); if (mic) { mic.insertAdjacentHTML('afterend', '<button class="lvb lvbtb" id="lvbt" aria-label="Battle">⚔️</button>'); $('#lvbt', ov).onclick = () => { if (BT.on && !BT.fin(BT.on)) confirmSheet('Terminare la battle?', 'La sfida finisce adesso e vince chi ha più punti.', 'Termina', () => BT.end()); else BT.pick() } } }
+  } catch (e) { } return ov }}
+setInterval(() => { if (BT.on && !LIVE.cur) BT.stop() }, 1500);
+(function () { const st = document.createElement('style'); st.textContent = `
+.lvbtb{background:linear-gradient(135deg,#ef4444,#7c3aed)!important}
+.lvwrap.btm #lvv,.lvwrap.btm #lvbc{position:absolute!important;inset:auto!important;left:0!important;right:0!important;top:calc(env(safe-area-inset-top,0px) + 108px)!important;width:100%!important;height:calc(100vw * .8889)!important;object-fit:cover!important;z-index:1}
+.lvwrap.btm #lvbc{z-index:2;transform:none}.lvwrap.btm:has(#lvbc) #lvv{opacity:0}
+#lvbo{position:absolute;width:2px;height:2px;opacity:.01;left:0;bottom:0;pointer-events:none}
+.lvwrap.btm .lvfans{display:none}.lvwrap.btm .lvstat{top:calc(env(safe-area-inset-top,0px) + 108px + 40vw)}
+.btbar{position:absolute;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 56px);z-index:5;pointer-events:none}
+.btnm{display:flex;align-items:center;justify-content:space-between;font:800 13px/1.2 inherit;text-shadow:0 1px 4px #000;margin-bottom:4px}.btnm span{max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btt{background:rgba(0,0,0,.55);padding:4px 10px;border-radius:999px;font-variant-numeric:tabular-nums;max-width:none!important}
+.btpg{display:flex;height:22px;border-radius:999px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.btpg i{display:flex;align-items:center;font-style:normal;transition:width .5s}.btpg b{font-size:12.5px;padding:0 9px;font-variant-numeric:tabular-nums}
+.btpl{background:linear-gradient(90deg,#ec4899,#f43f5e);width:50%}.btpr{background:linear-gradient(90deg,#6366f1,#3b82f6);flex:1;justify-content:flex-end}
+.btms{position:absolute;left:0;right:0;top:calc(52px + 100vw * .8889 + 10px);text-align:center;font:700 12.5px/1.3 inherit;text-shadow:0 1px 4px #000}.btms.hurry{color:#fde047;animation:btp 1s infinite}
+.btbar.done .btms{top:calc(52px + 100vw * .38);left:50%;right:auto;font-size:17px;background:linear-gradient(135deg,rgba(124,58,237,.85),rgba(236,72,153,.85));padding:8px 12px;border-radius:14px;display:inline-block;transform:translateX(-50%);white-space:nowrap;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+@keyframes btp{50%{opacity:.55}}
+.btnote{color:var(--muted);margin:0 18px 10px;font-size:14px;line-height:1.4}.btrow{display:flex;align-items:center;gap:10px;padding:8px 16px}.btrow>div{flex:1;min-width:0}.btrow small{display:block;color:var(--muted)}.btrow .btn{width:auto;padding:9px 16px;margin:0}
+.btempty{text-align:center;color:var(--muted);padding:18px 20px 6px;line-height:1.5}
+.btinvsh{padding:8px 22px 22px;text-align:center}.btinvsh h3{margin:6px 0}.btinvsh p{color:var(--muted);margin:0 0 14px;line-height:1.4}.btinvsh .btn{width:100%}.btvs{font-size:54px;animation:btp 1.2s infinite}.btcd{color:var(--muted);font-size:12px;margin-top:6px}`; document.head.appendChild(st) })();
 
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
