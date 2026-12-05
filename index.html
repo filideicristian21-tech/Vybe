@@ -11903,8 +11903,8 @@ function RelayPlayer(box, before, opts) { this.o = opts || {}; this.q = []; this
     e.addEventListener('timeupdate', () => { if (e !== this.cur || this.busy) return; const d = isFinite(e.duration) && e.duration > 0 ? e.duration : (e._d || 3); if (d - e.currentTime < .12) this.adv() });
     e.addEventListener('error', () => { if (e === this.cur) { this.cur._s = null; setTimeout(() => this.adv(), 200) } }) }) }
 RelayPlayer.prototype.feed = function (cl) { if (!this.alive || !Array.isArray(cl) || !cl.length) return; const S = cl.map(x => x.s), mx = Math.max(...S);
-  if (this.last === null) this.last = mx - 2; if (mx - this.last > 5) { this.last = mx - 2; this.q = [] }
-  cl.forEach(x => { if (x.s > this.last && !this.q.some(y => y.s === x.s)) this.q.push(x) }); this.q.sort((a, b) => a.s - b.s); while (this.q.length > 4) this.q.shift();
+  const lag = this.o.fast ? 1 : 2; if (this.last === null) this.last = mx - lag; if (mx - this.last > (this.o.fast ? 2 : 5)) { this.last = mx - lag; this.q = [] }
+  cl.forEach(x => { if (x.s > this.last && !this.q.some(y => y.s === x.s)) this.q.push(x) }); this.q.sort((a, b) => a.s - b.s); while (this.q.length > (this.o.fast ? 2 : 4)) this.q.shift();
   this.prep(); if (!this.playing()) this.adv() };
 RelayPlayer.prototype.playing = function () { const e = this.cur; return !!(e && e._s != null && !e.paused && !e.ended) };
 RelayPlayer.prototype.prep = function () { if (this.busy) return; const n = this.q[0]; if (!n || this.nx._s === n.s) return; this.nx._s = n.s; this.nx._d = n.d / 1000; this.nx.src = n.u; try { this.nx.load() } catch (e) { } };
@@ -11931,7 +11931,7 @@ const RLY = { on: false, seq: 0, rec: null, lastViewer: 0, mt: '',
     const parts = [], t0 = Date.now(), sq = this.seq++; r.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data) };
     r.onstop = () => { const b = new Blob(parts, { type: (r.mimeType || mt || 'video/mp4') }); this.up(sq, b, Date.now() - t0) };
     try { r.start() } catch (e) { clog('relay start ' + (e && e.name)); setTimeout(() => this.cycle(), 1000); return } this.rec = r;
-    setTimeout(() => { if (this.on) this.cycle(); try { if (r.state !== 'inactive') r.stop() } catch (e) { } }, 3000) },
+    setTimeout(() => { if (this.on) this.cycle(); try { if (r.state !== 'inactive') r.stop() } catch (e) { } }, BT.on ? 1200 : 2000) },
   async up(sq, b, dur) { if (!this.on || b.size < 800) return; if (Date.now() - this.lastViewer > 15000) return; /* nessuno guarda: non mando niente */
     if (b.size > 2100000) return clog('relay big ' + b.size);
     try { const d = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => { const u = String(fr.result), i = u.indexOf(';base64,'); res(i >= 0 ? u.slice(i + 8) : '') }; fr.onerror = rej; fr.readAsDataURL(b) });
@@ -11958,9 +11958,9 @@ const RLV = { p: null,
 setInterval(() => { if (RLV.p && (!LIVE.cur || LIVE.cur.host)) RLV.end() }, 1500);
 
 /* --- Battle: il video dell'avversario arriva anche lui dal server --- */
-btPull = function (h, onEl) { const box = document.querySelector('#layer .lvwrap'); const P = new RelayPlayer(box || document.body, null, { hidden: true, muted: false, onmute: () => { } });
+btPull = function (h, onEl) { const box = document.querySelector('#layer .lvwrap'); const P = new RelayPlayer(box || document.body, null, { hidden: true, muted: false, fast: true, onmute: () => { } });
   const st = { alive: true }; CDB.call({ op: 'live_join', h, _bt: 1 }).catch(() => { });
-  const loop = async () => { if (!st.alive) return; try { const r = await CDB.call({ op: 'live_poll', h, _bt: 1 }); if (!r.live) { st.alive = false; return } P.feed(r.cl) } catch (e) { } if (st.alive) setTimeout(loop, 1200) };
+  const loop = async () => { if (!st.alive) return; try { const r = await CDB.call({ op: 'live_poll', h, _bt: 1 }); if (!r.live) { st.alive = false; return } P.feed(r.cl) } catch (e) { } if (st.alive) setTimeout(loop, 500) };
   loop(); onEl && onEl(P); return { stop() { st.alive = false; P.stop(); [P.A, P.B].forEach(e => e.remove()) }, el: () => P.el() } };
 {const md = BT.media; BT.media = async function (ov) { if (!LIVE.relay) return md.call(this, ov);
   const bt = this.on, me = this.me(), opp = bt.a === me ? bt.b : bt.a, v = $('#lvv', ov); if (!v) return;
