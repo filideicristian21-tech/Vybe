@@ -11769,7 +11769,7 @@ LIVE.opening = false;
     pc.addEventListener('connectionstatechange', () => { if (['connected', 'failed'].includes(pc.connectionState)) clog(`${tag} conn=${pc.connectionState} turn=${ICEF.turn ? 1 : 0} loc=${ctypes(pc.localDescription && pc.localDescription.sdp)} rem=${ctypes(pc.remoteDescription && pc.remoteDescription.sdp)}`) }) } } catch (e) { } return pc };
   W.prototype = RP.prototype; try { Object.setPrototypeOf(W, RP) } catch (e) { } window.RTCPeerConnection = W } }
 /* 2) chi guarda: collegato ma senza immagini per 8 secondi → chiedo di nuovo il video al telefono di chi trasmette */
-setInterval(() => { try { const c = LIVE.cur; if (!c || c.host || !LIVE.watchH) return; const v = document.getElementById('lvv'), st = c.st; if (!v || !st || !st.alive) return;
+setInterval(() => { try { const c = LIVE.cur; if (!c || c.host || !LIVE.watchH || (typeof RLV !== 'undefined' && RLV.p)) return; const v = document.getElementById('lvv'), st = c.st; if (!v || !st || !st.alive) return;
   if (v.videoWidth > 0) { st.noImg = 0; if (v.paused) v.play().catch(() => { }); return }
   if (!st.pc || st.pc.connectionState !== 'connected') return; st.noImg = (st.noImg || 0) + 1;
   if (st.noImg === 8) { st.noImg = 0; const s = document.getElementById('lvst'); if (s) s.textContent = 'Carico il video…'; clog('live v noimg'); CDB.call({ op: 'live_join', h: LIVE.watchH }).catch(() => { }) } } catch (e) { } }, 1000);
@@ -11889,6 +11889,94 @@ setInterval(() => { if (BT.on && !LIVE.cur) BT.stop() }, 1500);
 .btnote{color:var(--muted);margin:0 18px 10px;font-size:14px;line-height:1.4}.btrow{display:flex;align-items:center;gap:10px;padding:8px 16px}.btrow>div{flex:1;min-width:0}.btrow small{display:block;color:var(--muted)}.btrow .btn{width:auto;padding:9px 16px;margin:0}
 .btempty{text-align:center;color:var(--muted);padding:18px 20px 6px;line-height:1.5}
 .btinvsh{padding:8px 22px 22px;text-align:center}.btinvsh h3{margin:6px 0}.btinvsh p{color:var(--muted);margin:0 0 14px;line-height:1.4}.btinvsh .btn{width:100%}.btvs{font-size:54px;animation:btp 1.2s infinite}.btcd{color:var(--muted);font-size:12px;margin-top:6px}`; document.head.appendChild(st) })();
+
+/* ============ v144: le dirette passano dai server di Vybe (pezzetti di 3 secondi), così si vedono su qualsiasi rete anche senza "server ponte" ============ */
+LIVE.relay = !!(window.MediaRecorder);
+/* --- lettore: due video che si danno il cambio, così tra un pezzetto e l'altro non si vede nero --- */
+function RelayPlayer(box, before, opts) { this.o = opts || {}; this.q = []; this.last = null; this.busy = false; this.muted = !!this.o.muted; this.alive = true; this.got = false;
+  const mk = id => { const e = document.createElement('video'); if (id) e.id = id; e.playsInline = true; e.setAttribute('playsinline', ''); e.preload = 'auto'; e.crossOrigin = 'anonymous'; e.muted = this.muted; return e };
+  if (this.o.first) { this.A = this.o.first; this.A.srcObject = null; this.A.autoplay = false; this.A.removeAttribute('autoplay'); this.A.preload = 'auto'; this.A.crossOrigin = 'anonymous' } else { this.A = mk(this.o.hidden ? '' : 'lvv'); box.insertBefore(this.A, before || null) }
+  this.B = mk(this.o.hidden ? '' : 'lvvb'); box.insertBefore(this.B, this.A.nextSibling);
+  if (this.o.hidden) [this.A, this.B].forEach(e => { e.className = 'lvhid' });
+  this.cur = this.A; this.nx = this.B;
+  [this.A, this.B].forEach(e => { e.addEventListener('ended', () => { if (e === this.cur) this.adv() });
+    e.addEventListener('timeupdate', () => { if (e !== this.cur || this.busy) return; const d = isFinite(e.duration) && e.duration > 0 ? e.duration : (e._d || 3); if (d - e.currentTime < .12) this.adv() });
+    e.addEventListener('error', () => { if (e === this.cur) { this.cur._s = null; setTimeout(() => this.adv(), 200) } }) }) }
+RelayPlayer.prototype.feed = function (cl) { if (!this.alive || !Array.isArray(cl) || !cl.length) return; const S = cl.map(x => x.s), mx = Math.max(...S);
+  if (this.last === null) this.last = mx - 2; if (mx - this.last > 5) { this.last = mx - 2; this.q = [] }
+  cl.forEach(x => { if (x.s > this.last && !this.q.some(y => y.s === x.s)) this.q.push(x) }); this.q.sort((a, b) => a.s - b.s); while (this.q.length > 4) this.q.shift();
+  this.prep(); if (!this.playing()) this.adv() };
+RelayPlayer.prototype.playing = function () { const e = this.cur; return !!(e && e._s != null && !e.paused && !e.ended) };
+RelayPlayer.prototype.prep = function () { if (this.busy) return; const n = this.q[0]; if (!n || this.nx._s === n.s) return; this.nx._s = n.s; this.nx._d = n.d / 1000; this.nx.src = n.u; try { this.nx.load() } catch (e) { } };
+RelayPlayer.prototype.adv = function () { if (!this.alive || this.busy) return; const n = this.q[0]; if (!n) return; this.busy = true; this.q.shift(); this.last = n.s;
+  if (this.nx._s !== n.s) { this.nx._s = n.s; this.nx._d = n.d / 1000; this.nx.src = n.u }
+  const e = this.nx, old = this.cur; e.muted = this.muted;
+  const go = () => { e.removeEventListener('playing', go); clearTimeout(t); if (!this.alive) return; this.cur = e; this.nx = old;
+    if (!this.o.hidden) { e.id = 'lvv'; old.id = 'lvvb'; e.classList.toggle('mirror', false) } try { old.pause() } catch (x) { } this.busy = false; this.got = true; this.o.onplay && this.o.onplay(e); this.prep() };
+  const t = setTimeout(() => { e.removeEventListener('playing', go); this.busy = false; this.o.onstall && this.o.onstall() }, 6000);
+  e.addEventListener('playing', go); if (!e.paused && e.readyState >= 3) { go(); return } const p = e.play(); if (p && p.catch) p.catch(err => { if (!this.muted && err && err.name === 'NotAllowedError') { this.muted = true; e.muted = true; this.o.onmute && this.o.onmute(); e.play().catch(() => { }) } }) };
+RelayPlayer.prototype.unmute = function () { this.muted = false; [this.A, this.B].forEach(e => { e.muted = false }); this.cur.play().catch(() => { }) };
+RelayPlayer.prototype.stop = function () { this.alive = false; [this.A, this.B].forEach(e => { try { e.pause(); e.removeAttribute('src'); e.load() } catch (x) { } }) };
+RelayPlayer.prototype.el = function () { return this.cur };
+
+/* --- chi trasmette: registra 3 secondi alla volta e li manda --- */
+const RLY = { on: false, seq: 0, rec: null, lastViewer: 0, mt: '',
+  mime() { if (this.mt) return this.mt; const L = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    for (const m of L) { try { if (MediaRecorder.isTypeSupported(m)) return this.mt = m } catch (e) { } } return this.mt = '' },
+  src() { const v = document.querySelector('.lvwrap #lvv'), raw = v && v.srcObject; if (!raw || !raw.getVideoTracks) return null; const M = BT.M;
+    const vt = M && M.alive && M.out ? M.out : raw.getVideoTracks()[0], at = raw.getAudioTracks()[0]; return vt ? new MediaStream([vt, at].filter(Boolean)) : null },
+  start() { if (this.on || !LIVE.relay) return; this.on = true; this.seq = 0; this.fails = 0; this.cycle() },
+  cycle() { if (!this.on) return; const s = this.src(); if (!s) { setTimeout(() => this.cycle(), 400); return }
+    let r; const mt = this.mime(); try { r = new MediaRecorder(s, Object.assign(mt ? { mimeType: mt } : {}, { videoBitsPerSecond: 650000, audioBitsPerSecond: 64000 })) } catch (e) { try { r = new MediaRecorder(s) } catch (e2) { clog('relay rec ' + (e2 && e2.name)); this.on = false; return } }
+    const parts = [], t0 = Date.now(), sq = this.seq++; r.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data) };
+    r.onstop = () => { const b = new Blob(parts, { type: (r.mimeType || mt || 'video/mp4') }); this.up(sq, b, Date.now() - t0) };
+    try { r.start() } catch (e) { clog('relay start ' + (e && e.name)); setTimeout(() => this.cycle(), 1000); return } this.rec = r;
+    setTimeout(() => { if (this.on) this.cycle(); try { if (r.state !== 'inactive') r.stop() } catch (e) { } }, 3000) },
+  async up(sq, b, dur) { if (!this.on || b.size < 800) return; if (Date.now() - this.lastViewer > 15000) return; /* nessuno guarda: non mando niente */
+    if (b.size > 2100000) return clog('relay big ' + b.size);
+    try { const d = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => { const u = String(fr.result), i = u.indexOf(';base64,'); res(i >= 0 ? u.slice(i + 8) : '') }; fr.onerror = rej; fr.readAsDataURL(b) });
+      await CDB.call({ op: 'live_up', s: sq, m: b.type, dur, d }); this.fails = 0 } catch (e) { this.fails++; if (e && e.status === 404) this.stop(); if (this.fails === 3) clog('relay up fail ' + (e && (e.status || e.name))) } },
+  stop() { this.on = false; try { this.rec && this.rec.state !== 'inactive' && this.rec.stop() } catch (e) { } this.rec = null } };
+setInterval(() => { const c = LIVE.cur; if (c && c.host && !RLY.on) RLY.start(); if ((!c || !c.host) && RLY.on) RLY.stop() }, 700);
+
+/* --- chi guarda: niente collegamento diretto, leggo i pezzetti dal server --- */
+const RLV = { p: null,
+  begin(ov) { this.end(); const w = $('.lvwrap', ov), v = $('#lvv', ov); if (!w || !v) return;
+    this.p = new RelayPlayer(w, null, { first: v, onplay: () => { const s = $('#lvst', ov); if (s && /collego|Carico|parte/i.test(s.textContent)) s.textContent = '' },
+      onmute: () => { const b = $('#lvsnd', ov); if (b) b.hidden = false }, onstall: () => { } });
+    const b = $('#lvsnd', ov); if (b) b.addEventListener('click', () => { if (this.p) this.p.unmute() });
+    this.t0 = Date.now(); clearInterval(this.iv); this.iv = setInterval(() => { if (!this.p || !ov.isConnected) return this.end(); const s = $('#lvst', ov);
+      if (!this.p.got && Date.now() - this.t0 > 9000 && s && !/finita|rimosso/.test(s.textContent)) s.textContent = 'La diretta sta partendo…' }, 1000) },
+  end() { clearInterval(this.iv); if (this.p) this.p.stop(); this.p = null } };
+/* le richieste della diretta: aggiungo "relay", passo i pezzetti al lettore, evito i "è entrato" ripetuti */
+{const cc = CDB.call; CDB.call = async function (b) {
+  if (LIVE.relay && b && b.op === 'live_join') { b.relay = 1; const c = LIVE.cur; if (c && !c.host && b.h === LIVE.watchH && !b._bt) return { ok: true } }
+  const r = await cc.apply(this, arguments);
+  try { if (b && b.op === 'live_poll' && LIVE.cur) { if (LIVE.cur.host && !b._bt && (!b.h || b.h === Real.uid)) { if (r && r.n > 0) RLY.lastViewer = Date.now() }
+      else if (!LIVE.cur.host && b.h === LIVE.watchH && !b._bt && LIVE.relay) { if (!RLV.p) { const ov = BT.ov(); if (ov) RLV.begin(ov) } if (RLV.p) RLV.p.feed(r && r.cl) } } } catch (e) { } return r }}
+{const lw = liveWatch; liveWatch = async function () { RLV.end(); return lw.apply(this, arguments) }}
+setInterval(() => { if (RLV.p && (!LIVE.cur || LIVE.cur.host)) RLV.end() }, 1500);
+
+/* --- Battle: il video dell'avversario arriva anche lui dal server --- */
+btPull = function (h, onEl) { const box = document.querySelector('#layer .lvwrap'); const P = new RelayPlayer(box || document.body, null, { hidden: true, muted: false, onmute: () => { } });
+  const st = { alive: true }; CDB.call({ op: 'live_join', h, _bt: 1 }).catch(() => { });
+  const loop = async () => { if (!st.alive) return; try { const r = await CDB.call({ op: 'live_poll', h, _bt: 1 }); if (!r.live) { st.alive = false; return } P.feed(r.cl) } catch (e) { } if (st.alive) setTimeout(loop, 1200) };
+  loop(); onEl && onEl(P); return { stop() { st.alive = false; P.stop(); [P.A, P.B].forEach(e => e.remove()) }, el: () => P.el() } };
+{const md = BT.media; BT.media = async function (ov) { if (!LIVE.relay) return md.call(this, ov);
+  const bt = this.on, me = this.me(), opp = bt.a === me ? bt.b : bt.a, v = $('#lvv', ov); if (!v) return;
+  const cv = document.createElement('canvas'); cv.width = 720; cv.height = 640; cv.id = 'lvbc'; $('.lvwrap', ov).insertBefore(cv, $('.lvshade', ov));
+  const M = this.M = { cv, opp, alive: true, out: null, aout: null, ov2: document.createElement('i') };
+  const x = cv.getContext('2d'); const cover = (el, dx) => { const W = el && el.videoWidth, H = el && el.videoHeight; x.save(); x.beginPath(); x.rect(dx, 0, 360, 640); x.clip();
+      if (W === 720 && H === 640) x.drawImage(el, 0, 0, 360, 640, dx, 0, 360, 640); /* l'avversario manda già le due metà: prendo solo la sua */
+      else if (W && H) { const r = Math.max(360 / W, 640 / H), w = W * r, h = H * r; x.drawImage(el, dx + (360 - w) / 2, (640 - h) / 2, w, h) }
+      else { x.fillStyle = '#16121f'; x.fillRect(dx, 0, 360, 640); x.fillStyle = 'rgba(255,255,255,.7)'; x.font = '600 22px system-ui'; x.textAlign = 'center'; x.fillText('Mi collego…', dx + 180, 330) } x.restore() };
+  M.pull = btPull(opp); const self = () => document.querySelector('.lvwrap #lvv');
+  M.draw = setInterval(() => { if (!M.alive) return; cover(self(), 0); cover(M.pull.el(), 360); x.fillStyle = '#fff'; x.fillRect(358, 0, 4, 640) }, 42);
+  try { M.out = cv.captureStream(24).getVideoTracks()[0] } catch (e) { clog('bt capture ' + (e && e.name)) } }}
+{const um = BT.unmix; BT.unmix = function () { const M = this.M; if (M && !M.sw && M.pull) { M.alive = false; clearInterval(M.draw); try { M.pull.stop() } catch (e) { } try { M.out && M.out.stop() } catch (e) { } try { M.cv.remove() } catch (e) { } this.M = null; return } return um.call(this) }}
+(function () { const st = document.createElement('style'); st.textContent = `
+#lvvb{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;pointer-events:none;z-index:0}
+.lvhid{position:absolute;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none}`; document.head.appendChild(st) })();
 
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
