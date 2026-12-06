@@ -11767,7 +11767,7 @@ LIVE.opening = false;
 {const lh = liveHost; liveHost = async function () { if (LIVE.cur || LIVE.opening) return; LIVE.opening = true; try { await ICEF.get() } catch (e) { } finally { LIVE.opening = false } return lh.apply(this, arguments) }}
 {const lw = liveWatch; liveWatch = async function (h) { if (LIVE.cur || LIVE.opening) return; LIVE.opening = true; try { await ICEF.get() } catch (e) { } finally { LIVE.opening = false } LIVE.watchH = h; return lw.apply(this, arguments) }}
 /* registro dei collegamenti delle dirette (serve a capire i problemi sui telefoni veri) */
-{const RP = window.RTCPeerConnection; if (RP) { const W = function (c, o) { const pc = new RP(c, o); try { if (LIVE.cur && !CALL.cur) { const tag = 'live ' + (LIVE.cur.host ? 'h' : 'v') + (BT.on ? 'B' : '');
+{const RP = window.RTCPeerConnection; if (RP) { const W = function (c, o) { const pc = new RP(c, o); try { const pz = typeof PZ !== 'undefined' && PZ.g; if (CALL.cur || LIVE.cur || pz) { const tag = CALL.cur ? 'call' : LIVE.cur ? 'live ' + (LIVE.cur.host ? 'h' : 'v') + (BT.on ? 'B' : '') : 'pz';
     pc.addEventListener('connectionstatechange', () => { if (['connected', 'failed'].includes(pc.connectionState)) clog(`${tag} conn=${pc.connectionState} turn=${ICEF.turn ? 1 : 0} loc=${ctypes(pc.localDescription && pc.localDescription.sdp)} rem=${ctypes(pc.remoteDescription && pc.remoteDescription.sdp)}`) }) } } catch (e) { } return pc };
   W.prototype = RP.prototype; try { Object.setPrototypeOf(W, RP) } catch (e) { } window.RTCPeerConnection = W } }
 /* 2) chi guarda: collegato ma senza immagini per 8 secondi → chiedo di nuovo il video al telefono di chi trasmette */
