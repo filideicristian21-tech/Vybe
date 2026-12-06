@@ -1771,7 +1771,7 @@ function reelFx(){const sc=$('#rscroll');if(!sc||S.view!=='reels')return;const H
  for(const r of sc.children){const p=(r.offsetTop-top)/H,rin=r.firstElementChild;if(!rin)continue;
   if(p<-1.1||p>1.1){if(r._fx){rin.style.transform='';r._fx=0}continue}
   const a=Math.max(-1,Math.min(1,p));rin.style.transform=`perspective(1100px) translate3d(0,0,${-Math.abs(a)*240}px) rotateX(${-a*24}deg)`;const d=rin.querySelector('.rdim');if(d)d.style.opacity=Math.abs(a)*.6;r._fx=1;if(Math.abs(p)<.5)act=r}
- if(act&&act!==S.actReel){if(S.actReel)S.actReel.classList.remove('act');act.classList.add('act');S.actReel=act;const p=getPost(act.dataset.id);if(S.sound&&!S.storyOpen)Music.set(p&&p.track||'pop')}}
+ if(act&&act!==S.actReel){if(S.actReel)S.actReel.classList.remove('act');act.classList.add('act');S.actReel=act;const p=getPost(act.dataset.id);if(S.sound&&!S.storyOpen)Music.set(p&&p.track||null)}}
 function updateSound(){$$('.disc').forEach(d=>d.classList.toggle('on',S.sound));const b=$('#rsnd');if(b)b.innerHTML=ic(S.sound?'vol':'mute',21,2)}
 
 function renderReels(){const box=$('#rscroll');
@@ -1795,7 +1795,7 @@ const ACT={
  nav:t=>switchView(t.dataset.v),
  tab:t=>{S.tab=t.dataset.v;renderTabs();renderGrid(true)},
  rtab:t=>{S.rtab=t.dataset.v;$$('.rtop button').forEach(b=>b.classList.toggle('on',b===t));S.reelN=0;$('#rscroll').innerHTML='';$('#rscroll').scrollTop=0;renderReels();S.actReel=null;requestAnimationFrame(reelFx)},
- sound:()=>{S.sound=!S.sound;Music.unlock();if(S.sound){Music.muted=false;const r=S.actReel,p=r&&getPost(r.dataset.id);Music.set(p&&p.track||'pop')}else Music.stop();updateSound();toast(S.sound?'Musica attiva 🎵':'Musica disattivata')},
+ sound:()=>{S.sound=!S.sound;Music.unlock();if(S.sound){Music.muted=false;const r=S.actReel,p=r&&getPost(r.dataset.id);Music.set(p&&p.track||null)}else Music.stop();updateSound();toast(S.sound?'Musica attiva 🎵':'Musica disattivata')},
  post:t=>openPost(t.dataset.id),
  like:t=>toggleLike(t.dataset.id),
  save:t=>toggleSave(t.dataset.id),
@@ -1967,7 +1967,7 @@ function musicPicker(cur,onPick){let prev=null;
  $$('.tplay',ov).forEach(b=>b.onclick=e=>{e.stopPropagation();Music.unlock();Music.muted=false;$$('.tplay',ov).forEach(x=>x.innerHTML=ic('play2',18,2));if(prev===b.dataset.p){Music.stop();prev=null;return}prev=b.dataset.p;Music.set(prev);b.innerHTML=ic('pause',18,2)});
  $$('.trk[data-id]',ov).forEach(r=>r.onclick=()=>{onPick(r.dataset.id,'');closeOv(ov)});
  $('#aup',ov).onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>20e6){toast('File troppo grande (max 20 MB)');return}const rd=new FileReader();rd.onload=()=>{const k='a'+Date.now();AUD[k]=rd.result;onPick('file:'+k,f.name.replace(/\.[^.]+$/,'').slice(0,40));closeOv(ov)};rd.readAsDataURL(f)}}
-function composeStory(img){let bg=SWATCHES[0],music=img?'pop':'neon',mname='';
+function composeStory(img){let bg=SWATCHES[0],music='none',mname='';
  const ov=openFull(`<div class="fhead"><button class="iconbtn" data-a="close">${ic('x')}</button><h2>Nuova storia</h2><button class="pubbtn" id="pub" ${img?'':'disabled'}>Condividi</button></div>
  <div class="fbody">${img?`<div class="spv"><img src="${img.url}" alt=""></div>`:`<div class="ctext" id="pv" style="background:${bg};min-height:340px;align-items:center;justify-content:center;text-align:center">Scrivi qualcosa…</div>
  <div class="swatches" id="sws">${SWATCHES.map((c,i)=>`<button style="background:${c}" class="${i?'':'on'}" data-c="${c}"></button>`).join('')}</div>
@@ -2005,7 +2005,7 @@ function composePhoto(img){const ov=openFull(`<div class="fhead"><button class="
  const cap=$('#cap',ov);cap.oninput=()=>$('#cc',ov).textContent=cap.value.length+'/500';const sw=$('#alsoS',ov);sw.onclick=()=>sw.classList.toggle('on');
  $('#pub',ov).onclick=()=>{const v=cap.value.trim();if(S.acc.settings.filter&&isBad(v)){$('#pw',ov).innerHTML='<div class="cwarn" style="margin:8px 14px">La didascalia contiene parole offensive. Modificala per pubblicare.</div>';return}
   const p={id:'m'+Date.now(),mine:true,track:'pop',type:'photo',img:img.url,ratio:Math.min(1.6,Math.max(.6,img.h/img.w)),caption:v||'📸',likes:0,cm:[],cmCount:0,time:Date.now(),min:12};
-  S.acc.own.unshift(p);if(sw.classList.contains('on'))S.acc.stories.push({img:img.url,time:Date.now(),music:'pop'});save();closeOv(ov);afterPublish()}}
+  S.acc.own.unshift(p);if(sw.classList.contains('on'))S.acc.stories.push({img:img.url,time:Date.now(),music:null});save();closeOv(ov);afterPublish()}}
 function composeText(kind){let bg=SWATCHES[0];const ov=openFull(`<div class="fhead"><button class="iconbtn" data-a="close">${ic('x')}</button><h2>${kind==='story'?'Storia di testo':'Post di testo'}</h2><button class="pubbtn" id="pub" disabled>Pubblica</button></div>
  <div class="fbody"><div class="ctext" id="pv" style="background:${bg}${kind==='story'?';min-height:380px;align-items:center;justify-content:center;text-align:center':''}">Scrivi qualcosa…</div>
  <div class="swatches" id="sws">${SWATCHES.map((c,i)=>`<button style="background:${c}" class="${i?'':'on'}" data-c="${c}"></button>`).join('')}</div>
@@ -2306,7 +2306,7 @@ function leaveReel(){const r=S.actReel;if(!r)return;r.classList.remove('act');co
  if(p){if(dw<1.2)learn(p,'skip');else learn(p,'watch',Math.min(dw,20)/5);if(dw>2)markSeen(p)}}
 function enterReel(r){S.actReel=r;r.classList.add('act');S.actStart=Date.now();const p=getPost(r.dataset.id),v=r.querySelector('video.rv');
  if(v){Music.stop();v.muted=!S.sound;const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{v.muted=true;v.play().catch(()=>{})})}
- else if(S.sound&&!S.storyOpen)Music.set(p&&p.track||'pop');else Music.stop()}
+ else if(S.sound&&!S.storyOpen)Music.set(p&&p.track||null);else Music.stop()}
 function reelFx(){const sc=$('#rscroll');if(!sc||S.view!=='reels')return;const H=sc.clientHeight||1,top=sc.scrollTop;let act=null;
  for(const r of sc.children){const p=(r.offsetTop-top)/H,rin=r.firstElementChild;if(!rin)continue;
   if(p<-1.1||p>1.1){if(r._fx){rin.style.transform='';r._fx=0}continue}
@@ -2314,7 +2314,7 @@ function reelFx(){const sc=$('#rscroll');if(!sc||S.view!=='reels')return;const H
  if(act&&act!==S.actReel){leaveReel();enterReel(act)}}
 Object.assign(ACT,{
  sound:()=>{S.sound=!S.sound;Music.unlock();const r=S.actReel,v=r&&r.querySelector('video.rv');
-  if(v){v.muted=!S.sound;if(S.sound)v.play().catch(()=>{})}else if(S.sound){Music.muted=false;const p=r&&getPost(r.dataset.id);Music.set(p&&p.track||'pop')}else Music.stop();
+  if(v){v.muted=!S.sound;if(S.sound)v.play().catch(()=>{})}else if(S.sound){Music.muted=false;const p=r&&getPost(r.dataset.id);Music.set(p&&p.track||null)}else Music.stop();
   updateSound();toast(S.sound?'Audio attivo 🔊':'Audio disattivato')},
  like:t=>{const id=t.dataset.id;toggleLike(id);const p=getPost(id);if(p&&!p.mine&&isLiked(id))learn(p,'like')},
  save:t=>{const id=t.dataset.id;toggleSave(id);const p=getPost(id);if(p&&isSaved(id)){learn(p,'save');if(p.mine)p.saves++}},
@@ -2391,7 +2391,7 @@ function composeMedia(m){const isV=m.kind==='video';
   if(!rl('post',5,3600000)){$('#pw',ov).innerHTML='<div class="cwarn" style="margin:8px 14px">Hai pubblicato troppi post nell’ultima ora. Riprova più tardi (protezione anti-spam).</div>';return}
   const p={id:'m'+Date.now(),mine:true,track:isV?null:'pop',type:isV?'video':'photo',ratio:Math.min(1.78,Math.max(.6,m.h/m.w)),caption:v||(isV?'🎬':'📸'),tags:tagsOf(v),likes:0,cm:[],cmCount:0,time:Date.now(),min:12,views:0,watch:0,shares:0,saves:0};
   if(isV){p.video=m.url;p.poster=m.poster;p.dur=m.dur;p.temp=m.temp}else p.img=m.url;p.spot=newSpot(p);
-  S.acc.own.unshift(p);if(sw.classList.contains('on'))S.acc.stories.push(isV?{video:m.url,time:Date.now(),viewers:[]}:{img:m.url,time:Date.now(),music:'pop',viewers:[]});save();closeOv(ov);afterPublish()}}
+  S.acc.own.unshift(p);if(sw.classList.contains('on'))S.acc.stories.push(isV?{video:m.url,time:Date.now(),viewers:[]}:{img:m.url,time:Date.now(),music:S.nextTrack||null,viewers:[]});save();closeOv(ov);afterPublish()}}
 /* ---------- Stories 2.0 ---------- */
 function myStories(){const a=S.acc,t=Date.now()-86400000;const keep=[];let moved=false;for(const s of a.stories){if(s.time>t)keep.push(s);else{a.archive.unshift(s);moved=true}}
  if(moved){a.stories=keep;const hk=new Set(a.highlights.flatMap(h=>h.keys));a.archive=a.archive.filter((x,i)=>i<80||hk.has(x.time));save()}return a.stories}
@@ -2447,7 +2447,7 @@ function openStory(start,listOverride){const list=listOverride||storyList();if(!
  tz.onpointerleave=()=>{clearTimeout(holdT);held=false};
  ov.onclose=()=>{cancelAnimationFrame(raf);if(vid)vid.pause();S.storyOpen=false;Music.stop();if(S.actReel)S.actReel.classList.remove('act');S.actReel=null;renderStories();if(S.view==='reels')reelFx()};show();raf=requestAnimationFrame(loop)}
 const STK=['😍','🔥','😂','✨','💜','🎉','👀','🌅','🎧','📸','🏔️','🍕'];
-function composeStory(m){let lnk=null,bg=SWATCHES[0],music=m&&m.kind==='video'?'none':m?'pop':'neon',mname='',stk=[];const isV=m&&m.kind==='video';
+function composeStory(m){let lnk=null,bg=SWATCHES[0],music='none'/* v146: nessuna musica finché non la scegli tu */,mname='',stk=[];const isV=m&&m.kind==='video';
  const ov=openFull(`<div class="fhead"><button class="iconbtn" data-a="close">${ic('x')}</button><h2>Nuova storia</h2><button class="pubbtn" id="pub" ${m?'':'disabled'}>Condividi</button></div>
  <div class="fbody"><div class="spv" id="spv">${m?(isV?`<video src="${m.url}" autoplay muted loop playsinline></video>`:`<img src="${m.url}" alt="">`):`<div class="bgtext" id="pv" style="background:${bg}">Scrivi qualcosa…</div>`}<div id="stl"></div></div>
  ${m?'':`<div class="swatches" id="sws">${SWATCHES.map((c,i)=>`<button style="background:${c}" class="${i?'':'on'}" data-c="${c}"></button>`).join('')}</div><textarea class="ta" id="tx" maxlength="160" placeholder="Il tuo testo…"></textarea>`}
