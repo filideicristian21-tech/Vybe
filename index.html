@@ -8817,7 +8817,7 @@ const PAY={i:null,vpSet:new Set(),rcv:new Set(),
    const L=this.pend();L.push({s:j.id,k:o.k,t:Date.now(),label:label||''});this.setPend(L);location.href=j.url}
   catch(e){toast({teen:'Gli account Teen non possono fare acquisti',teenrecv:'Questa persona non può ricevere soldi',norecv:'Questa persona non ha ancora attivato i regali',already:'Hai già Vybe+ attivo',slow:'Troppi tentativi, riprova tra poco',notready:'I pagamenti non sono ancora attivi',banned:'Account bloccato'}[e&&e.code]||'Non riesco ad aprire il pagamento, riprova')}},
  async check(){const L=this.pend();if(!L.length||!CDB.isV())return;const keep=[];
-  for(const p of L){if(Date.now()-p.t>2*86400000)continue;try{const r=await this.call({op:'confirm',s:p.s});if(r.ok){this.done(r,p)}else keep.push(p)}catch(e){if(!(e&&(e.code==='notyours'||e.code==='bad')))keep.push(p)}}
+  for(const p of L){if(Date.now()-p.t>2*86400000)continue;try{const r=await this.call({op:'confirm',s:p.s});if(r.ok){this.done(r,p)}else keep.push(p)}catch(e){if(!(e&&(e.code==='notyours'||e.code==='bad'||e.code==='resource_missing'||e.status===404)))keep.push(p)}}
   this.setPend(keep)},
  done(r,p){if(r.k==='vp'){this.info(true).then(()=>{this.party('✨','Benvenuto in Vybe+!','Il tuo abbonamento è attivo: badge ✓, temi e avatar esclusivi sbloccati.');try{renderProfile()}catch(e){}});return}
   const g=r.k==='gift'&&this.i&&this.i.gifts?this.i.gifts[r.g]:null;const w=USERS['r_'+r.to];const who=w?(w.first||w.u):'il creator';
@@ -8960,7 +8960,7 @@ Object.assign(PAY,{
   return{update:a=>{o.amount=a;try{elements.update({amount:a})}catch(e){}},destroy:()=>{try{ece.destroy()}catch(e){}}}},
  /* acquisti in sospeso: anche quelli fatti con Apple Pay / Google Pay */
  async check(){const L=this.pend();if(!L.length||!CDB.isV())return;const keep=[];
-  for(const p of L){if(Date.now()-p.t>2*86400000)continue;const inApp=/^(pi|sub)_/.test(p.s||'');try{const r=await this.call(inApp?{op:'pidone',id:p.s}:{op:'confirm',s:p.s});if(r.ok){this.done(r,p)}else keep.push(p)}catch(e){if(!(e&&(e.code==='notyours'||e.code==='bad')))keep.push(p)}}
+  for(const p of L){if(Date.now()-p.t>2*86400000)continue;const inApp=/^(pi|sub)_/.test(p.s||'');try{const r=await this.call(inApp?{op:'pidone',id:p.s}:{op:'confirm',s:p.s});if(r.ok){this.done(r,p)}else keep.push(p)}catch(e){if(!(e&&(e.code==='notyours'||e.code==='bad'||e.code==='resource_missing'||e.status===404)))keep.push(p)}}
   this.setPend(keep)},
  payBox(id){return`<div class="pyx" id="${id}"><div class="pyxl"><i></i></div></div><button class="pycard" id="${id}C">💳 Paga con carta</button>`},
  /* Vybe+: bottone Apple Pay / Google Pay direttamente nella schermata */
@@ -10309,9 +10309,11 @@ const PZ = {
   },
   async addAvatar(u, d) {
     const g = this.g; if (!g) return; const old = g.ents.get(u); if (old && old.cfgKey === JSON.stringify(d.av)) { old.name = d.n; return }
-    if (old) this.removeAvatar(u);
+    /* v147: se cambia solo il vestito tengo il vecchio personaggio finché il nuovo è pronto (prima spariva per qualche secondo) */
     if (g.pending && g.pending[u]) return; (g.pending = g.pending || {})[u] = 1;
-    try { const e = await this.makeEnt(g, u, d); e.cfgKey = JSON.stringify(d.av); if (this.g !== g || !g.peers.has(u)) { this.removeAvatar(u); return } this.log('🌍', e.name + ' è nella Piazza 👋'); try { navigator.vibrate && navigator.vibrate(15) } catch (er) { } }
+    try { const e = await this.makeEnt(g, u, d); e.cfgKey = JSON.stringify(d.av);
+      if (old && old !== e) { try { g.sc.remove(old.ch.pivot) } catch (er) { } try { if (old.pos && e.pos) { e.pos.x = old.pos.x; e.pos.z = old.pos.z; if ('y' in old.pos) e.pos.y = old.pos.y } if (typeof old.yaw === 'number') e.yaw = old.yaw; ['tx', 'tz', 'tr', 'y'].forEach(k => { if (typeof old[k] === 'number') e[k] = old[k] }) } catch (er) { } }
+      if (this.g !== g || !g.peers.has(u)) { this.removeAvatar(u); return } if (!old) { this.log('🌍', e.name + ' è nella Piazza 👋'); try { navigator.vibrate && navigator.vibrate(15) } catch (er) { } } }
     catch (er) { } finally { delete g.pending[u] }
   },
   removeAvatar(u) { const g = this.g; if (!g) return; const e = g.ents.get(u); if (!e) return; g.sc.remove(e.ch.pivot); g.ents.delete(u); this.log('🌍', e.name + ' ha lasciato la Piazza') },
@@ -11977,6 +11979,35 @@ btPull = function (h, onEl) { const box = document.querySelector('#layer .lvwrap
 (function () { const st = document.createElement('style'); st.textContent = `
 #lvvb{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;pointer-events:none;z-index:0}
 .lvhid{position:absolute;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none}`; document.head.appendChild(st) })();
+
+/* ============ v147: Piazza che funziona anche quando i telefoni non riescono a collegarsi direttamente (i messaggi passano dal server) ============ */
+PZ.rlOut = [];
+PZ.dcOk = p => !!(p && p.dc && p.dc.readyState === 'open');
+PZ.needRelay = function () { const g = this.g; if (!g) return []; const now = Date.now(), fs = g.fs || {}; return [...g.peers.entries()].filter(([u, p]) => !this.dcOk(p) && (p.rl || now - (fs[u] || now) > 10000)).map(([u]) => u) };
+{const sd = PZ.send; PZ.send = function (o) { sd.call(this, o); try { const g = this.g; if (!g || !g.rid || !o) return; if (![...g.peers.values()].some(p => !this.dcOk(p))) return;
+  const q = this.rlOut; if (o.t === 's' || o.t === 'fb') { const i = q.findIndex(x => x.t === o.t); if (i >= 0) q.splice(i, 1) } q.push(o); if (q.length > 24) q.splice(0, q.length - 24) } catch (e) { } }}
+PZ.rlFlush = async function (g) { if (this.g !== g || !g.rid) return; const to = this.needRelay(); if (!to.length) { this.rlOut = []; return }
+  let hi = false; to.forEach(u => { const p = g.peers.get(u); if (!p) return; if (!p.rl) { p.rl = 1; clog && clog('pz relay on') } if (Date.now() - (p.rlH || 0) > 8000) { p.rlH = Date.now(); hi = true } });
+  if (hi) { this.hello(null); try { if (typeof this.sendHome === 'function') this.sendHome() } catch (e) { } }
+  const d = this.rlOut.splice(0, 12); if (!d.length) return; try { await this.api({ op: 'gdat', rid: g.rid, to, d }) } catch (e) { } };
+{const sy = PZ.sync; PZ.sync = function (members) { const g = this.g; if (g) { const now = Date.now(); g.fs = g.fs || {};
+  for (const u of members) if (!g.fs[u]) g.fs[u] = now;
+  for (const [u, p] of g.peers) { if (!members.includes(u)) continue; if (!this.dcOk(p) && now - (g.fs[u] || now) > 10000) p.rl = 1;
+    if (p.rl) { p.since = now; if (p.pc && ['failed', 'closed'].includes(p.pc.connectionState)) { try { p.pc.close() } catch (e) { } p.pc = null; p.dc = null } } } }
+  return sy.call(this, members) }}
+PZ.loop = async function (g) {
+  while (this.g === g && g.rid) {
+    const all = [...g.peers.values()]; const calm = all.length && all.every(p => this.dcOk(p)); const rl = all.some(p => p.rl && !this.dcOk(p));
+    await new Promise(r => setTimeout(r, rl ? 700 : calm ? 5000 : 1800)); if (this.g !== g || !g.rid) return;
+    const fl = this.rlFlush(g).catch(() => { });
+    try { const j = await this.api({ op: 'gpoll', rid: g.rid }); await fl; if (this.g !== g) return; if (j.st === 'end') return;
+      const M = j.msgs || []; for (const x of M) { if (x && x.type === 'dat') { const p = g.peers.get(x.f); if (!p || this.dcOk(p)) continue; p.rl = 1; try { this.onData(x.f, x.d) } catch (e) { } } }
+      for (const x of M) { if (!x || x.type === 'dat') continue; const p = g.peers.get(x.f); if (p && p.rl && x.type === 'offer') continue; /* già collegati passando dal server: niente nuovi tentativi */ this.onSig(x).catch(() => { }) }
+      this.sync(j.m || []) } catch (e) { }
+  } };
+{const ct = PZ.count; PZ.count = function () { ct.call(this); try { const g = this.g; if (!g || !g.el) return; const n = 1 + [...g.peers.values()].filter(p => this.dcOk(p) || (p.rl && g.ents.has([...g.peers.entries()].find(([, q]) => q === p)[0]))).length;
+  const c = $('#pzCnt', g.el); if (c && n > 1) c.textContent = n + ' persone nella Piazza' } catch (e) { } }}
+setInterval(() => { try { if (PZ.g && PZ.g.peers.size && [...PZ.g.peers.values()].some(p => p.rl)) PZ.count() } catch (e) { } }, 3000);
 
 /* ============ BOOT ============ */
 /* avvio veloce: chi ha già l'account sul telefono non aspetta tutta l'animazione */
