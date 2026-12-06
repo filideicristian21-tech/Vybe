@@ -11993,7 +11993,9 @@ PZ.rlFlush = async function (g) { if (this.g !== g || !g.rid) return; const to =
 {const sy = PZ.sync; PZ.sync = function (members) { const g = this.g; if (g) { const now = Date.now(); g.fs = g.fs || {};
   for (const u of members) if (!g.fs[u]) g.fs[u] = now;
   for (const [u, p] of g.peers) { if (!members.includes(u)) continue; if (!this.dcOk(p) && now - (g.fs[u] || now) > 10000) p.rl = 1;
-    if (p.rl) { p.since = now; if (p.pc && ['failed', 'closed'].includes(p.pc.connectionState)) { try { p.pc.close() } catch (e) { } p.pc = null; p.dc = null } } } }
+    if (p.rl) { p.since = now; if (p.pc && ['failed', 'closed'].includes(p.pc.connectionState)) { try { p.pc.close() } catch (e) { } p.pc = null; p.dc = null }
+      /* ogni 30 secondi riprovo il collegamento diretto (con il server ponte di solito riesce): è più veloce e porta anche la voce */
+      if (!p.retry) p.retry = now; if (!p.pc && VC.me > u && now - p.retry > 30000) { const rt = now; this.offer(u).catch(() => { }); const q = g.peers.get(u); if (q) { q.rl = 1; q.retry = rt; q.since = now } } } } }
   return sy.call(this, members) }}
 PZ.loop = async function (g) {
   while (this.g === g && g.rid) {
@@ -12002,7 +12004,7 @@ PZ.loop = async function (g) {
     const fl = this.rlFlush(g).catch(() => { });
     try { const j = await this.api({ op: 'gpoll', rid: g.rid }); await fl; if (this.g !== g) return; if (j.st === 'end') return;
       const M = j.msgs || []; for (const x of M) { if (x && x.type === 'dat') { const p = g.peers.get(x.f); if (!p || this.dcOk(p)) continue; p.rl = 1; try { this.onData(x.f, x.d) } catch (e) { } } }
-      for (const x of M) { if (!x || x.type === 'dat') continue; const p = g.peers.get(x.f); if (p && p.rl && x.type === 'offer') continue; /* già collegati passando dal server: niente nuovi tentativi */ this.onSig(x).catch(() => { }) }
+      for (const x of M) { if (!x || x.type === 'dat') continue; const p = g.peers.get(x.f), was = !!(p && p.rl); /* un nuovo tentativo di collegamento diretto: intanto resto collegato passando dal server */ this.onSig(x).then(() => { const q = g.peers.get(x.f); if (was && q) q.rl = 1 }).catch(() => { }) }
       this.sync(j.m || []) } catch (e) { }
   } };
 {const ct = PZ.count; PZ.count = function () { ct.call(this); try { const g = this.g; if (!g || !g.el) return; const n = 1 + [...g.peers.values()].filter(p => this.dcOk(p) || (p.rl && g.ents.has([...g.peers.entries()].find(([, q]) => q === p)[0]))).length;
